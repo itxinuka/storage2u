@@ -70,21 +70,28 @@ const DEFAULT_PRICE_IDS: Record<CatalogId, string> = {
 /** Cache of catalog id -> resolved Stripe price id for the process lifetime. */
 const resolvedPriceCache = new Map<CatalogId, string>()
 
+/** Stripe caps prices.list lookup_keys at 10 per request. */
+const LOOKUP_KEYS_PER_REQUEST = 10
+
 /** Loads all lookup_key prices from Stripe once and populates the cache. */
 async function loadLookupKeyPrices(): Promise<void> {
   const stripe = getStripe()
   if (!stripe) return
 
-  const prices = await stripe.prices.list({
-    active: true,
-    limit: 100,
-    lookup_keys: [...CATALOG_IDS],
-  })
+  const ids = [...CATALOG_IDS]
+  for (let i = 0; i < ids.length; i += LOOKUP_KEYS_PER_REQUEST) {
+    const batch = ids.slice(i, i + LOOKUP_KEYS_PER_REQUEST)
+    const prices = await stripe.prices.list({
+      active: true,
+      limit: 100,
+      lookup_keys: batch,
+    })
 
-  for (const price of prices.data) {
-    const key = price.lookup_key
-    if (key && CATALOG_IDS.includes(key as CatalogId)) {
-      resolvedPriceCache.set(key as CatalogId, price.id)
+    for (const price of prices.data) {
+      const key = price.lookup_key
+      if (key && CATALOG_IDS.includes(key as CatalogId)) {
+        resolvedPriceCache.set(key as CatalogId, price.id)
+      }
     }
   }
 }
