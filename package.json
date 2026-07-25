@@ -22,13 +22,13 @@
     "jsbarcode": "^3.12.3",
     "lucide-react": "^1.17.0",
     "mapbox-gl": "^3.26.0",
-    "next": "^16.2.7",
+    "next": "^16.2.11",
     "next-themes": "^0.4.6",
     "qrcode.react": "^4.2.0",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "resend": "^6.12.4",
-    "shadcn": "^4.10.0",
+    "shadcn": "^4.14.1",
     "sonner": "^2.0.7",
     "stripe": "^22.2.0",
     "tailwind-merge": "^3.6.0",
@@ -42,9 +42,24 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.2.7",
+    "eslint-config-next": "16.2.11",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^4.1.10"
+  },
+  "overrides": {
+    "postcss": "8.5.23",
+    "sharp": "0.35.3",
+    "fast-uri": "3.1.4",
+    "hono": "4.12.27",
+    "@hono/node-server": "2.0.11",
+    "body-parser": "2.3.0",
+    "shell-quote": "1.9.0",
+    "js-yaml": "4.3.0",
+    "jayson": {
+      "uuid": "11.1.1"
+    },
+    "brace-expansion@1": "1.1.16",
+    "brace-expansion@5": "5.0.8"
   }
 }
