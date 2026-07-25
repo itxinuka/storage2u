@@ -11,6 +11,10 @@ import {
 import type { Json } from "@/lib/database.types"
 import { sendMoveInQuoteRequestEmail } from "@/lib/email"
 import {
+  type AddressFieldErrors,
+  validateAddressFields,
+} from "@/lib/address-validation"
+import {
   getCampusById,
   getUniversityById,
   type MoveInServiceProvince,
@@ -21,6 +25,7 @@ import {
 } from "@/lib/move-in-pricing"
 import {
   formatHomeAddress,
+  geocodeHomeAddress,
   quoteDrivingDistanceKm,
   type HomeAddress,
   type LngLat,
@@ -108,11 +113,62 @@ async function getOrigin(): Promise<string> {
 }
 
 function validateHomeAddress(address: HomeAddress): string | null {
-  if (!address.street.trim()) return "Street address is required."
-  if (!address.city.trim()) return "City is required."
-  if (!address.province.trim()) return "Province is required."
-  if (!address.postalCode.trim()) return "Postal code is required."
-  return null
+  const fieldErrors = validateAddressFields(address)
+  if (!fieldErrors) return null
+  return (
+    fieldErrors.street ??
+    fieldErrors.city ??
+    fieldErrors.province ??
+    fieldErrors.postalCode ??
+    "Please check your home address."
+  )
+}
+
+export type VerifyMoveInAddressResult =
+  | { ok: true }
+  | { ok: false; fieldErrors?: AddressFieldErrors; error: string }
+
+export async function verifyMoveInAddress(
+  address: HomeAddress
+): Promise<VerifyMoveInAddressResult> {
+  try {
+    const fieldErrors = validateAddressFields(address)
+    if (fieldErrors) {
+      return {
+        ok: false,
+        fieldErrors,
+        error:
+          fieldErrors.street ??
+          fieldErrors.city ??
+          fieldErrors.province ??
+          fieldErrors.postalCode ??
+          "Please check your home address.",
+      }
+    }
+
+    const geocoded = await geocodeHomeAddress({
+      street: address.street.trim(),
+      city: address.city.trim(),
+      province: address.province.trim().toUpperCase(),
+      postalCode: address.postalCode.trim(),
+    })
+
+    if (!geocoded.success) {
+      return {
+        ok: false,
+        error:
+          "We couldn't verify that address. Please check it and try again.",
+      }
+    }
+
+    return { ok: true }
+  } catch {
+    return {
+      ok: false,
+      error:
+        "We couldn't verify that address. Please check it and try again.",
+    }
+  }
 }
 
 function selectionToJson(selection: SelectionMap): Json {

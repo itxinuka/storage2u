@@ -48,17 +48,33 @@ export async function geocodeHomeAddress(
   const url = `https://api.mapbox.com/geocoding/v5/mapbox.places/${query}.json?access_token=${token}&country=CA&limit=1`
 
   try {
-    const response = await fetch(url, { next: { revalidate: 0 } })
+    const response = await fetch(url, {
+      next: { revalidate: 0 },
+      signal: AbortSignal.timeout(8000),
+    })
     if (!response.ok) {
       return { success: false, error: "Geocoding request failed." }
     }
 
     const data = (await response.json()) as {
-      features?: Array<{ center?: [number, number] }>
+      features?: Array<{
+        center?: [number, number]
+        relevance?: number
+        place_type?: string[]
+      }>
     }
 
-    const center = data.features?.[0]?.center
-    if (!center || center.length < 2) {
+    const feature = data.features?.[0]
+    const center = feature?.center
+    if (!feature || !center || center.length < 2) {
+      return { success: false, error: "Address not found." }
+    }
+
+    const relevance = feature.relevance ?? 0
+    const placeTypes = feature.place_type ?? []
+    const isAddressLike =
+      placeTypes.includes("address") || placeTypes.includes("postcode")
+    if (relevance < 0.8 || !isAddressLike) {
       return { success: false, error: "Address not found." }
     }
 
@@ -81,7 +97,10 @@ export async function getDrivingDistanceKm(
   const url = `https://api.mapbox.com/directions/v5/mapbox/driving/${coordinates}?access_token=${token}&geometries=geojson&overview=simplified`
 
   try {
-    const response = await fetch(url, { next: { revalidate: 0 } })
+    const response = await fetch(url, {
+      next: { revalidate: 0 },
+      signal: AbortSignal.timeout(8000),
+    })
     if (!response.ok) {
       return { success: false, error: "Directions request failed." }
     }

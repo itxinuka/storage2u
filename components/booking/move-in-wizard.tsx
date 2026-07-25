@@ -10,17 +10,17 @@ import {
   ChevronLeft,
   GraduationCap,
   MapPin,
-  Sparkles,
   Truck,
   User,
 } from "lucide-react"
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
 import {
   calculateMoveInQuote,
   createMoveInCheckout,
   submitMoveInQuoteRequest,
+  verifyMoveInAddress,
   type MoveInQuoteResult,
 } from "@/app/book/move-in-actions"
 import {
@@ -38,6 +38,12 @@ import { Logo } from "@/components/logo"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import {
+  type AddressFieldErrors,
+  CANADIAN_PROVINCES,
+  normalizePostalCode,
+  validateAddressFields,
+} from "@/lib/address-validation"
 import {
   computeSelectionTotals,
   formatSelectionCounts,
@@ -190,8 +196,14 @@ export function MoveInWizard({ modeToggle }: MoveInWizardProps) {
   const [bookingId, setBookingId] = useState<string | null>(null)
   const [quoting, setQuoting] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [verifying, setVerifying] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<AddressFieldErrors>({})
+  const [addressVerifyError, setAddressVerifyError] = useState<string | null>(
+    null
+  )
   const [quoteRequestSent, setQuoteRequestSent] = useState(false)
   const [pendingCheckout, setPendingCheckout] = useState(false)
+  const lastQuoteKeyRef = useRef<string | null>(null)
 
   const campuses = useMemo(
     () => getCampusesForUniversity(form.universityId),
@@ -215,9 +227,17 @@ export function MoveInWizard({ modeToggle }: MoveInWizardProps) {
     try {
       const raw = sessionStorage.getItem(MOVE_IN_DRAFT_KEY)
       if (!raw) return
-      const draft = JSON.parse(raw) as { step?: number; form?: Partial<MoveInFormState> }
-      setStep(Math.min(Math.max(Number(draft.step) || 0, 0), 3))
-      setForm((prev) => ({ ...prev, ...draft.form, selection: draft.form?.selection ?? prev.selection }))
+      const draft = JSON.parse(raw) as {
+        step?: number
+        form?: Partial<MoveInFormState>
+      }
+      // Never restore onto the quote/review steps — quote is not persisted.
+      setStep(Math.min(Math.max(Number(draft.step) || 0, 0), 1))
+      setForm((prev) => ({
+        ...prev,
+        ...draft.form,
+        selection: draft.form?.selection ?? prev.selection,
+      }))
     } catch {
       // ignore
     }
@@ -257,9 +277,22 @@ export function MoveInWizard({ modeToggle }: MoveInWizardProps) {
 
   const canContinueStep1 = totals.count > 0
 
+  const quoteKey = useMemo(
+    () =>
+      JSON.stringify({
+        universityId: form.universityId,
+        campusId: form.campusId,
+        homeAddress,
+        moveInDate: form.moveInDate,
+        selection: form.selection,
+      }),
+    [form.universityId, form.campusId, form.moveInDate, form.selection, homeAddress]
+  )
+
   const fetchQuote = useCallback(async () => {
     setQuoting(true)
     setQuoteRequestSent(false)
+    lastQuoteKeyRef.current = quoteKey
     try {
       const result = await calculateMoveInQuote({
         universityId: form.universityId,
@@ -278,16 +311,31 @@ export function MoveInWizard({ modeToggle }: MoveInWizardProps) {
         setBookingId(null)
       }
       return result
+    } catch {
+      setQuote({
+        success: false,
+        error: "Something went wrong calculating your quote.",
+        code: "validation",
+      })
+      setBookingId(null)
+      return null
     } finally {
       setQuoting(false)
     }
-  }, [form, homeAddress])
+  }, [form, homeAddress, quoteKey])
 
   useEffect(() => {
-    if (step === 2 && !quote && !quoting) {
-      void fetchQuote()
-    }
-  }, [step, quote, quoting, fetchQuote])
+    if (step !== 2 || quoting) return
+    if (lastQuoteKeyRef.current === quoteKey) return
+    void fetchQuote()
+  }, [step, quoting, quoteKey, fetchQuote])
+
+  const retryQuote = () => {
+    lastQuoteKeyRef.current = null
+    setQuote(null)
+    setBookingId(null)
+    void fetchQuote()
+  }
 
   const submitQuoteRequest = async () => {
     if (!form.fullName.trim() || !form.email.trim() || !form.phone.trim()) {
@@ -365,7 +413,42 @@ export function MoveInWizard({ modeToggle }: MoveInWizardProps) {
         toast.error("Please complete all required fields.")
         return
       }
-      setStep(1)
+
+      const formatErrors = validateAddressFields(homeAddress)
+      if (formatErrors) {
+        setFieldErrors(formatErrors)
+        setAddressVerifyError(null)
+        toast.error("Please fix the highlighted address fields.")
+        return
+      }
+
+      setFieldErrors({})
+      setAddressVerifyError(null)
+      setVerifying(true)
+      try {
+        const verified = await verifyMoveInAddress({
+          street: form.street.trim(),
+          city: form.city.trim(),
+          province: form.province.trim().toUpperCase(),
+          postalCode: normalizePostalCode(form.postalCode),
+        })
+        if (!verified.ok) {
+          if (verified.fieldErrors) {
+            setFieldErrors(verified.fieldErrors)
+          }
+          setAddressVerifyError(verified.error)
+          toast.error(verified.error)
+          return
+        }
+        setForm((prev) => ({
+          ...prev,
+          province: prev.province.trim().toUpperCase(),
+          postalCode: normalizePostalCode(prev.postalCode),
+        }))
+        setStep(1)
+      } finally {
+        setVerifying(false)
+      }
       return
     }
 
@@ -374,6 +457,7 @@ export function MoveInWizard({ modeToggle }: MoveInWizardProps) {
         toast.error("Add at least one item.")
         return
       }
+      lastQuoteKeyRef.current = null
       setQuote(null)
       setBookingId(null)
       setStep(2)
@@ -508,11 +592,19 @@ export function MoveInWizard({ modeToggle }: MoveInWizardProps) {
                       <Input
                         className={FIELD_CLASS}
                         value={form.street}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          setFieldErrors((prev) => ({ ...prev, street: undefined }))
+                          setAddressVerifyError(null)
                           setForm((prev) => ({ ...prev, street: e.target.value }))
-                        }
+                        }}
                         placeholder="123 Main Street"
+                        aria-invalid={Boolean(fieldErrors.street)}
                       />
+                      {fieldErrors.street ? (
+                        <p className="mt-1 text-sm text-destructive">
+                          {fieldErrors.street}
+                        </p>
+                      ) : null}
                     </div>
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div>
@@ -520,21 +612,49 @@ export function MoveInWizard({ modeToggle }: MoveInWizardProps) {
                         <Input
                           className={FIELD_CLASS}
                           value={form.city}
-                          onChange={(e) =>
+                          onChange={(e) => {
+                            setFieldErrors((prev) => ({ ...prev, city: undefined }))
+                            setAddressVerifyError(null)
                             setForm((prev) => ({ ...prev, city: e.target.value }))
-                          }
+                          }}
+                          aria-invalid={Boolean(fieldErrors.city)}
                         />
+                        {fieldErrors.city ? (
+                          <p className="mt-1 text-sm text-destructive">
+                            {fieldErrors.city}
+                          </p>
+                        ) : null}
                       </div>
                       <div>
                         <FieldLabel>Province</FieldLabel>
-                        <Input
+                        <select
                           className={FIELD_CLASS}
                           value={form.province}
-                          onChange={(e) =>
-                            setForm((prev) => ({ ...prev, province: e.target.value }))
-                          }
-                          placeholder="NL"
-                        />
+                          onChange={(e) => {
+                            setFieldErrors((prev) => ({
+                              ...prev,
+                              province: undefined,
+                            }))
+                            setAddressVerifyError(null)
+                            setForm((prev) => ({
+                              ...prev,
+                              province: e.target.value,
+                            }))
+                          }}
+                          aria-invalid={Boolean(fieldErrors.province)}
+                        >
+                          <option value="">Select province</option>
+                          {CANADIAN_PROVINCES.map((p) => (
+                            <option key={p.code} value={p.code}>
+                              {p.label}
+                            </option>
+                          ))}
+                        </select>
+                        {fieldErrors.province ? (
+                          <p className="mt-1 text-sm text-destructive">
+                            {fieldErrors.province}
+                          </p>
+                        ) : null}
                       </div>
                     </div>
                     <div>
@@ -542,12 +662,35 @@ export function MoveInWizard({ modeToggle }: MoveInWizardProps) {
                       <Input
                         className={FIELD_CLASS}
                         value={form.postalCode}
-                        onChange={(e) =>
-                          setForm((prev) => ({ ...prev, postalCode: e.target.value }))
+                        onChange={(e) => {
+                          setFieldErrors((prev) => ({
+                            ...prev,
+                            postalCode: undefined,
+                          }))
+                          setAddressVerifyError(null)
+                          setForm((prev) => ({
+                            ...prev,
+                            postalCode: e.target.value,
+                          }))
+                        }}
+                        onBlur={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            postalCode: normalizePostalCode(prev.postalCode),
+                          }))
                         }
                         placeholder="A1A 1A1"
+                        aria-invalid={Boolean(fieldErrors.postalCode)}
                       />
+                      {fieldErrors.postalCode ? (
+                        <p className="mt-1 text-sm text-destructive">
+                          {fieldErrors.postalCode}
+                        </p>
+                      ) : null}
                     </div>
+                    {addressVerifyError ? (
+                      <p className="text-sm text-destructive">{addressVerifyError}</p>
+                    ) : null}
                     <div>
                       <FieldLabel>Move-in date</FieldLabel>
                       <Input
@@ -629,13 +772,17 @@ export function MoveInWizard({ modeToggle }: MoveInWizardProps) {
                     <p className="text-muted-foreground">Calculating your quote…</p>
                   ) : quote?.success === false && quote.code === "address" ? (
                     <Card className="gap-0 border-0 py-0 shadow-brand">
-                      <CardContent className="p-6">
+                      <CardContent className="space-y-4 p-6">
                         <p className="font-bold text-foreground">
                           We couldn&apos;t verify that address
                         </p>
-                        <p className="mt-2 text-sm text-muted-foreground">
-                          {quote.error} Go back and check your home address.
+                        <p className="text-sm text-muted-foreground">
+                          {quote.error} Go back and check your home address, or
+                          try again.
                         </p>
+                        <Button variant="outline" onClick={retryQuote}>
+                          Try again
+                        </Button>
                       </CardContent>
                     </Card>
                   ) : quote?.success === true && quote.overCap ? (
@@ -728,7 +875,12 @@ export function MoveInWizard({ modeToggle }: MoveInWizardProps) {
                       </Card>
                     </div>
                   ) : quote?.success === false ? (
-                    <p className="text-sm text-destructive">{quote.error}</p>
+                    <div className="space-y-3">
+                      <p className="text-sm text-destructive">{quote.error}</p>
+                      <Button variant="outline" onClick={retryQuote}>
+                        Try again
+                      </Button>
+                    </div>
                   ) : null}
                 </div>
               ) : null}
@@ -795,9 +947,18 @@ export function MoveInWizard({ modeToggle }: MoveInWizardProps) {
                   <span />
                 )}
                 {step < 3 && !(step === 2 && quote?.success === true && quote.overCap) ? (
-                  <Button onClick={() => void handleNext()} disabled={!canContinue || quoting}>
-                    Continue
-                    <ArrowRight className="h-4 w-4" />
+                  <Button
+                    onClick={() => void handleNext()}
+                    disabled={!canContinue || quoting || verifying}
+                  >
+                    {verifying
+                      ? "Checking address…"
+                      : quoting
+                        ? "Calculating…"
+                        : "Continue"}
+                    {!verifying && !quoting ? (
+                      <ArrowRight className="h-4 w-4" />
+                    ) : null}
                   </Button>
                 ) : step === 3 ? (
                   <Button
