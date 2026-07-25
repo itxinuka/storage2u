@@ -20,5 +20,13 @@ export function humanizeBookingError(
     return "We couldn't save your account. Please sign out, sign back in, and try again."
   }
 
+  if (lower.includes("no such price") || lower.includes("no such customer")) {
+    return "Billing is still pointed at test prices or customers. In Vercel, remove any STRIPE_PRICE_* variables and confirm STRIPE_SECRET_KEY starts with sk_live_."
+  }
+
+  if (lower.includes("account") && lower.includes("live")) {
+    return "Your Stripe live account is not ready to accept charges yet. Finish activation in the Stripe Dashboard, then try again."
+  }
+
   return normalized
 }

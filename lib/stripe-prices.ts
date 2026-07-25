@@ -89,6 +89,10 @@ async function loadLookupKeyPrices(): Promise<void> {
   }
 }
 
+function isLiveStripeKey(): boolean {
+  return (process.env.STRIPE_SECRET_KEY ?? "").startsWith("sk_live_")
+}
+
 async function resolvePriceId(catalogId: CatalogId): Promise<string | null> {
   const envKey = ENV_KEYS[catalogId]
   const fromEnv = process.env[envKey]?.trim()
@@ -107,6 +111,9 @@ async function resolvePriceId(catalogId: CatalogId): Promise<string | null> {
   if (resolvedPriceCache.has(catalogId)) {
     return resolvedPriceCache.get(catalogId) ?? null
   }
+
+  // Never use hardcoded sandbox price IDs against a live key — Stripe rejects them.
+  if (isLiveStripeKey()) return null
 
   const fallback = DEFAULT_PRICE_IDS[catalogId]
   return fallback || null

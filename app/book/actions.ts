@@ -540,13 +540,25 @@ export async function createCheckoutSession(
     return { url: `${origin}/book/confirm-payment?booking_id=${bookingId}` }
   }
 
-  const checkoutUrl = await createSubscriptionCheckout({
-    customerId,
-    lineItems: stripeLineItems,
-    bookingId,
-    successUrl: `${origin}/book/complete?session_id={CHECKOUT_SESSION_ID}`,
-    cancelUrl: `${origin}/book?checkout=cancelled`,
-  })
+  let checkoutUrl: string | null
+  try {
+    checkoutUrl = await createSubscriptionCheckout({
+      customerId,
+      lineItems: stripeLineItems,
+      bookingId,
+      successUrl: `${origin}/book/complete?session_id={CHECKOUT_SESSION_ID}`,
+      cancelUrl: `${origin}/book?checkout=cancelled`,
+    })
+  } catch (err) {
+    return {
+      success: false,
+      error: humanizeBookingError(
+        err instanceof Error ? err.message : undefined,
+        "Could not start checkout. Please try again."
+      ),
+      code: "stripe",
+    }
+  }
 
   if (!checkoutUrl) {
     return {

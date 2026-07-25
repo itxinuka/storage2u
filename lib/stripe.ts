@@ -148,31 +148,45 @@ export async function createSubscriptionCheckout(
   const stripe = getStripe()
   if (!stripe || input.lineItems.length === 0) return null
 
+  const baseParams: Stripe.Checkout.SessionCreateParams = {
+    mode: "subscription",
+    customer: input.customerId,
+    line_items: input.lineItems.map((item) => ({
+      price: item.price,
+      quantity: item.quantity,
+    })),
+    allow_promotion_codes: true,
+    success_url: input.successUrl,
+    cancel_url: input.cancelUrl,
+    client_reference_id: input.bookingId,
+    metadata: {
+      booking_id: input.bookingId,
+    },
+  }
+
   try {
     const session = await stripe.checkout.sessions.create({
-      mode: "subscription",
-      customer: input.customerId,
-      line_items: input.lineItems.map((item) => ({
-        price: item.price,
-        quantity: item.quantity,
-      })),
-      allow_promotion_codes: true,
-      success_url: input.successUrl,
-      cancel_url: input.cancelUrl,
-      client_reference_id: input.bookingId,
-      metadata: {
-        booking_id: input.bookingId,
-      },
+      ...baseParams,
       branding_settings: getCheckoutBrandingSettings(),
     })
-
     return session.url
-  } catch (err) {
+  } catch (brandingErr) {
     console.error(
-      "[stripe] checkout.sessions.create failed:",
-      err instanceof Error ? err.message : err
+      "[stripe] checkout with branding failed, retrying without branding:",
+      brandingErr instanceof Error ? brandingErr.message : brandingErr
     )
-    return null
+    try {
+      const session = await stripe.checkout.sessions.create(baseParams)
+      return session.url
+    } catch (err) {
+      console.error(
+        "[stripe] checkout.sessions.create failed:",
+        err instanceof Error ? err.message : err
+      )
+      throw err instanceof Error
+        ? err
+        : new Error("Stripe checkout session could not be created.")
+    }
   }
 }
 
@@ -259,43 +273,57 @@ export async function createOneTimeCheckout(
   const stripe = getStripe()
   if (!stripe || input.amountCents <= 0) return null
 
-  try {
-    const session = await stripe.checkout.sessions.create({
-      mode: "payment",
-      ...(input.customerId
-        ? { customer: input.customerId }
-        : input.customerEmail
-          ? { customer_email: input.customerEmail }
-          : {}),
-      line_items: [
-        {
-          quantity: 1,
-          price_data: {
-            currency: "cad",
-            unit_amount: input.amountCents,
-            product_data: {
-              name: input.productName,
-            },
+  const baseParams: Stripe.Checkout.SessionCreateParams = {
+    mode: "payment",
+    ...(input.customerId
+      ? { customer: input.customerId }
+      : input.customerEmail
+        ? { customer_email: input.customerEmail }
+        : {}),
+    line_items: [
+      {
+        quantity: 1,
+        price_data: {
+          currency: "cad",
+          unit_amount: input.amountCents,
+          product_data: {
+            name: input.productName,
           },
         },
-      ],
-      allow_promotion_codes: true,
-      success_url: input.successUrl,
-      cancel_url: input.cancelUrl,
-      client_reference_id: input.moveInBookingId,
-      metadata: {
-        type: "move_in",
-        move_in_booking_id: input.moveInBookingId,
       },
+    ],
+    allow_promotion_codes: true,
+    success_url: input.successUrl,
+    cancel_url: input.cancelUrl,
+    client_reference_id: input.moveInBookingId,
+    metadata: {
+      type: "move_in",
+      move_in_booking_id: input.moveInBookingId,
+    },
+  }
+
+  try {
+    const session = await stripe.checkout.sessions.create({
+      ...baseParams,
       branding_settings: getCheckoutBrandingSettings(),
     })
-
     return session.url
-  } catch (err) {
+  } catch (brandingErr) {
     console.error(
-      "[stripe] one-time checkout failed:",
-      err instanceof Error ? err.message : err
+      "[stripe] one-time checkout with branding failed, retrying without branding:",
+      brandingErr instanceof Error ? brandingErr.message : brandingErr
     )
-    return null
+    try {
+      const session = await stripe.checkout.sessions.create(baseParams)
+      return session.url
+    } catch (err) {
+      console.error(
+        "[stripe] one-time checkout failed:",
+        err instanceof Error ? err.message : err
+      )
+      throw err instanceof Error
+        ? err
+        : new Error("Stripe checkout session could not be created.")
+    }
   }
 }
