@@ -6,7 +6,6 @@ export const siteContent = {
   brand: {
     proofStars: 4.9,
     stats: [
-      ["5,000+", "students served"],
       ["4", "Atlantic campuses"],
       ["Free", "pickup & delivery"],
     ] as const,
@@ -47,19 +46,22 @@ export const siteContent = {
       icon: "calendar-check" as const,
       n: "01",
       title: "Book a pickup",
-      body: "Tell us how many boxes you need and pick a one-hour window. We deliver the boxes to your door on pickup day, then haul everything away — no trip to the store, no hauling across campus.",
+      body: "Pick your boxes and a one-hour window. We drop boxes off and haul everything away.",
+      image: "/marketing/how-step-1-book.png",
     },
     {
       icon: "shield-check" as const,
       n: "02",
       title: "We store it safely",
-      body: "Your boxes go to our secure, climate-controlled warehouse. Everything is catalogued and photographed, so you always know what's inside.",
+      body: "Climate-controlled storage — every box catalogued and photographed.",
+      image: "/marketing/how-step-2-warehouse.png",
     },
     {
       icon: "truck" as const,
       n: "03",
       title: "We deliver it back",
-      body: "New semester, new place, or just need your winter coat? Request a delivery and we bring everything back to your door.",
+      body: "Need it back? Request a delivery and we bring it to your door.",
+      image: "/marketing/how-step-3-delivery.png",
     },
   ],
 

@@ -35,6 +35,7 @@ import { ItemSelectionGrid } from "@/components/booking/item-selection-grid"
 import { MoveInQuoteMap } from "@/components/booking/move-in-quote-map"
 import { StepIndicator } from "@/components/booking/step-indicator"
 import { Logo } from "@/components/logo"
+import { SummerSalePromo } from "@/components/summer-sale-promo"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -58,8 +59,14 @@ import {
   BASE_FEE,
   EXTRA_ITEM_FEE,
   FREE_ZONE_KM,
-  INCLUDED_ITEMS,
+  INCLUDED_BOXES,
+  LARGE_BOX_CATALOG_ID,
   PER_KM_RATE,
+  SUMMER_SALE_ACTIVE,
+  buildMoveInSummaryLines,
+  computeMoveInPartialTotal,
+  summerSaleExtraBoxesLine,
+  summerSalePromoLine,
 } from "@/lib/move-in-pricing"
 import type { HomeAddress } from "@/lib/mapbox"
 
@@ -99,7 +106,7 @@ function defaultFormState(): MoveInFormState {
     fullName: "",
     phone: "",
     email: "",
-    selection: {},
+    selection: { [LARGE_BOX_CATALOG_ID]: INCLUDED_BOXES },
   }
 }
 
@@ -112,34 +119,57 @@ function MoveInSummary({
   quote: MoveInQuoteResult | null
   step: number
 }) {
-  const itemCount = computeSelectionTotals(selection).count
-  const extraItemCount = Math.max(0, itemCount - INCLUDED_ITEMS)
-  const countsLabel = formatSelectionCounts(selection)
+  const lines = buildMoveInSummaryLines(selection)
+  const partialTotal = computeMoveInPartialTotal(selection)
   const hasQuote =
     quote?.success === true && quote.overCap === false && step >= 2
+  const displayTotal = hasQuote ? quote.total : partialTotal
 
   return (
     <aside className="space-y-3 self-start lg:sticky lg:top-24">
-      <Card className="gap-0 border-0 py-0 shadow-brand">
+      <Card className="gap-0 overflow-visible border-0 py-0 shadow-brand">
         <CardContent className="flex flex-col gap-3.5 p-6">
-          <h3 className="text-lg font-extrabold text-foreground">Move-in summary</h3>
-          <div className="space-y-2 text-sm text-muted-foreground">{countsLabel}</div>
-          {step === 1 ? (
-            <div className="space-y-1 text-xs text-muted-foreground">
-              <p>{itemCount} items selected</p>
-              <p>Included in base fee: up to {INCLUDED_ITEMS} items</p>
-              {extraItemCount > 0 ? (
-                <p>
-                  +${EXTRA_ITEM_FEE}/item after that ({extraItemCount} extra)
-                </p>
-              ) : null}
+          <h3 className="text-lg font-extrabold text-foreground">Your move-in</h3>
+          <div className="space-y-2">
+            {lines.map((line) => (
+              <div
+                key={line.catalogId}
+                className="flex items-baseline justify-between gap-3 text-sm"
+              >
+                <span className="text-muted-foreground">
+                  {line.name} × {line.qty}
+                </span>
+                <span className="font-semibold text-foreground">
+                  {line.chargeLabel}
+                </span>
+              </div>
+            ))}
+            <div className="flex items-baseline justify-between gap-3 text-sm">
+              <span className="text-muted-foreground">Base fee</span>
+              <span className="font-semibold text-foreground">
+                {formatMoney(BASE_FEE * 100)}
+              </span>
+            </div>
+            {hasQuote ? (
+              <div className="flex items-baseline justify-between gap-3 text-sm">
+                <span className="text-muted-foreground">Distance</span>
+                <span className="font-semibold text-foreground">
+                  {formatMoney(Math.round(quote.distanceCharge * 100))}
+                </span>
+              </div>
+            ) : null}
+          </div>
+          {step >= 2 && SUMMER_SALE_ACTIVE ? (
+            <div className="space-y-1 text-xs">
+              <p className="font-semibold text-primary">{summerSalePromoLine()}</p>
+              <p className="text-muted-foreground">{summerSaleExtraBoxesLine()}</p>
             </div>
           ) : null}
           <div className="h-px bg-border" />
           <div className="flex items-baseline justify-between">
             <span className="text-sm text-muted-foreground">One-time total</span>
             <span className="text-2xl font-extrabold text-foreground">
-              {hasQuote ? formatMoney(quote.total * 100) : "—"}
+              {formatMoney(displayTotal * 100)}
             </span>
           </div>
           <div className="flex items-center gap-2 rounded-2xl bg-muted px-3 py-2.5 text-xs text-muted-foreground">
@@ -165,6 +195,9 @@ function MobileMoveInBar({
 }) {
   const hasQuote =
     quote?.success === true && quote.overCap === false && step >= 2
+  const displayTotal = hasQuote
+    ? quote.total
+    : computeMoveInPartialTotal(selection)
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur-md lg:hidden">
@@ -174,7 +207,7 @@ function MobileMoveInBar({
             One-time total
           </p>
           <p className="text-xl font-extrabold leading-tight text-foreground">
-            {hasQuote ? formatMoney(quote.total * 100) : "—"}
+            {formatMoney(displayTotal * 100)}
           </p>
         </div>
         <p className="text-sm text-muted-foreground">
@@ -233,11 +266,20 @@ export function MoveInWizard({ modeToggle }: MoveInWizardProps) {
       }
       // Never restore onto the quote/review steps — quote is not persisted.
       setStep(Math.min(Math.max(Number(draft.step) || 0, 0), 1))
-      setForm((prev) => ({
-        ...prev,
-        ...draft.form,
-        selection: draft.form?.selection ?? prev.selection,
-      }))
+      setForm((prev) => {
+        const restoredSelection = draft.form?.selection ?? prev.selection
+        return {
+          ...prev,
+          ...draft.form,
+          selection: {
+            ...restoredSelection,
+            [LARGE_BOX_CATALOG_ID]: Math.max(
+              INCLUDED_BOXES,
+              restoredSelection[LARGE_BOX_CATALOG_ID] ?? 0
+            ),
+          },
+        }
+      })
     } catch {
       // ignore
     }
@@ -532,6 +574,9 @@ export function MoveInWizard({ modeToggle }: MoveInWizardProps) {
 
       <main className="mx-auto max-w-[1180px] px-6 py-8 pb-32 lg:pb-20">
         {step === 0 ? modeToggle : null}
+        {SUMMER_SALE_ACTIVE && step <= 1 ? (
+          <SummerSalePromo variant="compact" />
+        ) : null}
         <div className="mb-8">
           <StepIndicator
             steps={STEPS.map((label, i) => ({ id: i + 1, label }))}
@@ -746,15 +791,21 @@ export function MoveInWizard({ modeToggle }: MoveInWizardProps) {
                 <div>
                   <StepHead
                     title="What are we moving?"
-                    sub="Select items to size your load. You're not billed per item — pricing is based on distance."
+                    sub={`$${BASE_FEE} base covers your first ${INCLUDED_BOXES} large boxes. Extra boxes and other items are $${EXTRA_ITEM_FEE} each.`}
                   />
                   <ItemSelectionGrid
                     selection={form.selection}
-                    hidePrices
+                    pricingMode="move-in"
                     onChange={(id, qty) =>
                       setForm((prev) => ({
                         ...prev,
-                        selection: { ...prev.selection, [id]: qty },
+                        selection: {
+                          ...prev.selection,
+                          [id]:
+                            id === LARGE_BOX_CATALOG_ID
+                              ? Math.max(INCLUDED_BOXES, qty)
+                              : qty,
+                        },
                       }))
                     }
                     note="Storing something else? Add a note at pickup and we'll handle it on move-in day."
@@ -842,6 +893,20 @@ export function MoveInWizard({ modeToggle }: MoveInWizardProps) {
                             <span className="text-muted-foreground">Base fee</span>
                             <span className="font-semibold">{formatMoney(BASE_FEE * 100)}</span>
                           </div>
+                          {SUMMER_SALE_ACTIVE ? (
+                            <div className="space-y-1">
+                              <p className="text-xs font-semibold text-primary">
+                                {summerSalePromoLine()}
+                              </p>
+                              <p className="text-xs text-muted-foreground">
+                                {summerSaleExtraBoxesLine()}
+                              </p>
+                            </div>
+                          ) : (
+                            <p className="text-xs text-muted-foreground">
+                              Includes up to {INCLUDED_BOXES} large boxes
+                            </p>
+                          )}
                           {quote.extraItemCount > 0 ? (
                             <div className="flex justify-between text-sm">
                               <span className="text-muted-foreground">

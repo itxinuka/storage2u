@@ -26,17 +26,19 @@ export const FIELD_CLASS =
 export function Counter({
   value,
   onChange,
+  min = 0,
 }: {
   value: number
   onChange: (next: number) => void
+  min?: number
 }) {
   return (
     <div className="flex items-center gap-4">
       <button
         type="button"
         aria-label="Decrease"
-        disabled={value <= 0}
-        onClick={() => onChange(Math.max(0, value - 1))}
+        disabled={value <= min}
+        onClick={() => onChange(Math.max(min, value - 1))}
         className="inline-flex h-9 w-9 items-center justify-center rounded-full border-2 border-border bg-card text-lg font-bold text-foreground disabled:opacity-40"
       >
         <Minus className="h-4 w-4" />

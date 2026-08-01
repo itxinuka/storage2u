@@ -6,6 +6,7 @@ import { Hero } from "@/components/hero"
 import { HowItWorks } from "@/components/how-it-works"
 import { MoveIn } from "@/components/move-in"
 import { Navbar } from "@/components/navbar"
+import { SummerSalePromo } from "@/components/summer-sale-promo"
 import { Testimonials } from "@/components/testimonials"
 import { TrustStrip } from "@/components/trust-strip"
 import { Universities } from "@/components/universities"
@@ -17,6 +18,7 @@ export default function Page() {
       <Navbar />
       <Hero />
       <TrustStrip />
+      <SummerSalePromo variant="full" />
       <HowItWorks />
       <Why />
       <Compare />

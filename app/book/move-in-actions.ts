@@ -206,7 +206,7 @@ async function revalidateMoveInQuote(
     return { error: "Move-in date is required." }
   }
 
-  const { count } = computeSelectionTotals(input.selection)
+  const { count, boxCount, itemCount } = computeSelectionTotals(input.selection)
   if (count === 0) {
     return { error: "Add at least one item." }
   }
@@ -221,7 +221,8 @@ async function revalidateMoveInQuote(
 
   const price = computeMoveInPrice(
     distanceResult.distanceKm,
-    count,
+    boxCount,
+    itemCount,
     input.homeAddress.province,
     campus.province
   )
