@@ -151,8 +151,8 @@ export const siteContent = {
 
   moveIn: [
     { icon: "calendar-check" as const, title: "Book before move-in day", body: "Schedule a drop-off window and skip the chaos of arrival weekend." },
-    { icon: "truck" as const, title: "We deliver to your room", body: "Your stored boxes — or new term's gear — arrive right at your residence door." },
-    { icon: "package-check" as const, title: "Unpack, we recycle the boxes", body: "Settle in fast. We'll haul away the empties so your room stays clear." },
+    { icon: "truck" as const, title: "We deliver to your room", body: "Your boxes arrive right at your residence door." },
+    { icon: "package-check" as const, title: "Unpack and settle in", body: "Your stuff is ready when you arrive so you can settle in fast." },
   ],
 
   blog: [

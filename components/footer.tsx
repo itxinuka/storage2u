@@ -61,7 +61,7 @@ export function Footer() {
         </div>
 
         <div className="mt-11 flex flex-col gap-3 border-t border-white/10 pt-6 text-xs text-background/45 md:flex-row md:items-center md:justify-between">
-          <p>&copy; {new Date().getFullYear()} Storage2U Technologies Inc. Made in Canada.</p>
+          <p>&copy; {new Date().getFullYear()} Storage2U</p>
           <p>
             <Link href="/privacy" className="hover:text-white">
               Privacy

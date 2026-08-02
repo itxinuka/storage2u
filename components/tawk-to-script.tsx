@@ -19,7 +19,9 @@ function shouldHideTawk(pathname: string) {
     pathname === "/dashboard" ||
     pathname.startsWith("/dashboard/") ||
     pathname === "/ops" ||
-    pathname.startsWith("/ops/")
+    pathname.startsWith("/ops/") ||
+    pathname === "/book" ||
+    pathname.startsWith("/book/")
   )
 }
 
@@ -68,7 +70,8 @@ export function TawkToScript() {
     Tawk_API.onLoad = function(){
       var path = window.location.pathname;
       var hide = path === "/dashboard" || path.indexOf("/dashboard/") === 0
-        || path === "/ops" || path.indexOf("/ops/") === 0;
+        || path === "/ops" || path.indexOf("/ops/") === 0
+        || path === "/book" || path.indexOf("/book/") === 0;
       if (hide && typeof Tawk_API.hideWidget === "function") Tawk_API.hideWidget();
     };
     (function(){
