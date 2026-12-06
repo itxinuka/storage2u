@@ -36,12 +36,20 @@ export type OverviewDeliveryRequest = {
   deliveryAddress: string
 }
 
+export type OverviewReopenSignup = {
+  id: string
+  email: string
+  createdAt: string
+}
+
 interface AdminOverviewProps {
   upcomingPickupsCount: number
   pendingDeliveriesCount: number
   inStorageCount: number
   todaysPickups: OverviewPickup[]
   pendingDeliveryRequests: OverviewDeliveryRequest[]
+  reopenSignups: OverviewReopenSignup[]
+  bookingPaused: boolean
 }
 
 function formatDate(date: string | null): string {
@@ -59,6 +67,8 @@ export function AdminOverview({
   inStorageCount,
   todaysPickups,
   pendingDeliveryRequests,
+  reopenSignups,
+  bookingPaused,
 }: AdminOverviewProps) {
   const [isPending, startTransition] = useTransition()
   const [pendingBookingId, setPendingBookingId] = useState<string | null>(null)
@@ -176,6 +186,59 @@ export function AdminOverview({
           </Table>
         </div>
       </section>
+
+      {bookingPaused || reopenSignups.length > 0 ? (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-semibold tracking-tight">
+              Booking reopen list
+            </h2>
+            <Badge variant="outline">{reopenSignups.length}</Badge>
+            {bookingPaused ? (
+              <Badge
+                variant="outline"
+                className="border-amber-200 bg-amber-50 text-amber-700"
+              >
+                Booking paused
+              </Badge>
+            ) : null}
+          </div>
+          <p className="text-sm text-muted-foreground">
+            People who asked to be notified when booking opens again.
+          </p>
+          <div className="rounded-xl border border-border bg-card">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Email</TableHead>
+                  <TableHead>Signed up</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {reopenSignups.length === 0 ? (
+                  <TableRow>
+                    <TableCell
+                      colSpan={2}
+                      className="h-24 text-center text-muted-foreground"
+                    >
+                      No emails yet.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  reopenSignups.map((signup) => (
+                    <TableRow key={signup.id}>
+                      <TableCell className="font-medium">
+                        {signup.email}
+                      </TableCell>
+                      <TableCell>{formatDate(signup.createdAt)}</TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </section>
+      ) : null}
 
       <section className="space-y-4">
         <div className="flex items-center gap-2">

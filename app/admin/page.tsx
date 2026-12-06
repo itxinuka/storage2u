@@ -2,7 +2,9 @@ import {
   AdminOverview,
   type OverviewDeliveryRequest,
   type OverviewPickup,
+  type OverviewReopenSignup,
 } from "@/components/admin/admin-overview"
+import { BOOKING_PAUSED } from "@/lib/booking-pause"
 import { createServiceRoleClient } from "@/lib/supabase/service"
 
 type ScheduledBookingRow = {
@@ -36,6 +38,7 @@ export default async function AdminPage() {
     scheduledResult,
     pendingDeliveriesResult,
     inStorageResult,
+    reopenSignupsResult,
   ] = await Promise.all([
     supabase
       .from("bookings")
@@ -72,6 +75,10 @@ export default async function AdminPage() {
       .from("bookings")
       .select("id", { count: "exact", head: true })
       .eq("status", "in_storage"),
+    supabase
+      .from("booking_reopen_signups")
+      .select("id, email, created_at")
+      .order("created_at", { ascending: false }),
   ])
 
   if (scheduledResult.error) {
@@ -85,6 +92,12 @@ export default async function AdminPage() {
   }
   if (inStorageResult.error) {
     console.error("Failed to fetch in-storage count:", inStorageResult.error)
+  }
+  if (reopenSignupsResult.error) {
+    console.error(
+      "Failed to fetch booking reopen signups:",
+      reopenSignupsResult.error
+    )
   }
 
   const scheduledBookings =
@@ -109,6 +122,14 @@ export default async function AdminPage() {
     deliveryAddress: row.delivery_address,
   }))
 
+  const reopenSignups: OverviewReopenSignup[] = (
+    reopenSignupsResult.data ?? []
+  ).map((row) => ({
+    id: row.id,
+    email: row.email,
+    createdAt: row.created_at,
+  }))
+
   return (
     <div className="p-8">
       <div className="mb-8">
@@ -123,6 +144,8 @@ export default async function AdminPage() {
         inStorageCount={inStorageResult.count ?? 0}
         todaysPickups={todaysPickups}
         pendingDeliveryRequests={pendingDeliveryRequests}
+        reopenSignups={reopenSignups}
+        bookingPaused={BOOKING_PAUSED}
       />
     </div>
   )

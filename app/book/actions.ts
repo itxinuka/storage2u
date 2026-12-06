@@ -19,6 +19,10 @@ import {
   getStripe,
 } from "@/lib/stripe"
 import { humanizeBookingError } from "@/lib/booking-action-errors"
+import {
+  BOOKING_PAUSED_MESSAGE,
+  isBookingPaused,
+} from "@/lib/booking-pause"
 import { monthlyTotalWithProtection } from "@/lib/protection-plan"
 import { validateBookingSchedule, type BookingBlock } from "@/lib/booking-availability"
 import { getBookingBlocks } from "@/lib/ops/availability-data"
@@ -127,6 +131,10 @@ export async function createBooking(
   input: CreateBookingInput
 ): Promise<CreateBookingResult> {
   try {
+  if (isBookingPaused()) {
+    return { success: false, error: BOOKING_PAUSED_MESSAGE, code: "validation" }
+  }
+
   const identity = await resolveBookingIdentity()
   if (!identity) {
     return { success: false, error: "Please sign in to complete your booking.", code: "auth" }
@@ -290,6 +298,10 @@ export async function confirmSubscriptionBooking(
   bookingId: string
 ): Promise<ConfirmSubscriptionBookingResult> {
   try {
+    if (isBookingPaused()) {
+      return { success: false, error: BOOKING_PAUSED_MESSAGE, code: "validation" }
+    }
+
     const identity = await resolveBookingIdentity()
     if (!identity) {
       return { success: false, error: "Please sign in to continue.", code: "auth" }
@@ -415,6 +427,10 @@ export async function createCheckoutSession(
   bookingId: string
 ): Promise<CheckoutSessionResult> {
   try {
+  if (isBookingPaused()) {
+    return { success: false, error: BOOKING_PAUSED_MESSAGE, code: "validation" }
+  }
+
   const identity = await resolveBookingIdentity()
   if (!identity) {
     return { success: false, error: "Please sign in to continue.", code: "auth" }

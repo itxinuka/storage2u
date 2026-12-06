@@ -70,6 +70,38 @@ export async function sendMoveInQuoteRequestEmail(input: {
   }
 }
 
+export async function sendBookingReopenSignupEmail(
+  email: string
+): Promise<boolean> {
+  const resend = getResend()
+  if (!resend) {
+    console.warn("[email] RESEND_API_KEY not set — skipping reopen signup email.")
+    return false
+  }
+
+  const from = process.env.RESEND_FROM_EMAIL ?? "Storage2U <hello@storage2u.ca>"
+
+  try {
+    await resend.emails.send({
+      from,
+      to: email,
+      subject: "You're on the Storage2U list",
+      html: `
+        <p>Thanks for signing up.</p>
+        <p>Booking is paused for a few weeks. We'll email <strong>${escapeHtml(email)}</strong> when pickups and university move-ins are open again.</p>
+        <p>— Storage2U</p>
+      `,
+    })
+    return true
+  } catch (err) {
+    console.error(
+      "[email] booking reopen signup failed:",
+      err instanceof Error ? err.message : err
+    )
+    return false
+  }
+}
+
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")

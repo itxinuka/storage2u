@@ -31,6 +31,10 @@ import {
   type LngLat,
   type RouteCoordinates,
 } from "@/lib/mapbox"
+import {
+  BOOKING_PAUSED_MESSAGE,
+  isBookingPaused,
+} from "@/lib/booking-pause"
 import { createOneTimeCheckout, getOrCreateCustomer, retrieveCheckoutSession } from "@/lib/stripe"
 import { finalizeMoveInPayment } from "@/lib/stripe-move-in-booking"
 import { createServiceRoleClient } from "@/lib/supabase/service"
@@ -243,6 +247,10 @@ async function revalidateMoveInQuote(
 export async function calculateMoveInQuote(
   input: MoveInQuoteInput
 ): Promise<MoveInQuoteResult> {
+  if (isBookingPaused()) {
+    return { success: false, error: BOOKING_PAUSED_MESSAGE, code: "validation" }
+  }
+
   const validated = await revalidateMoveInQuote(input)
   if ("error" in validated) {
     return { success: false, error: validated.error, code: "validation" }
@@ -319,6 +327,10 @@ export async function calculateMoveInQuote(
 export async function submitMoveInQuoteRequest(
   input: MoveInQuoteRequestInput
 ): Promise<{ success: true } | { success: false; error: string }> {
+  if (isBookingPaused()) {
+    return { success: false, error: BOOKING_PAUSED_MESSAGE }
+  }
+
   const campus = getCampusById(input.campusId)
   const university = getUniversityById(input.universityId)
 
@@ -384,6 +396,10 @@ export async function submitMoveInQuoteRequest(
 export async function createMoveInCheckout(
   bookingId: string
 ): Promise<MoveInCheckoutResult> {
+  if (isBookingPaused()) {
+    return { success: false, error: BOOKING_PAUSED_MESSAGE, code: "validation" }
+  }
+
   const { userId } = await auth()
   if (!userId) {
     return {
