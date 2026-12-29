@@ -35,6 +35,7 @@ export type OpsOrder = {
   boxCount: number
   itemCount: number
   scheduledDate: string
+  boxDeliveryDate: string | null
   monthlyTotalCents: number
   monthlyDisplay: string
   createdAt: string

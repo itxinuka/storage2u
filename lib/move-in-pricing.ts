@@ -7,13 +7,13 @@ export const BASE_FEE = 99
 export const FREE_ZONE_KM = 25
 export const PER_KM_RATE = 1.5
 export const MAX_AUTO_KM = 150
-/** Large boxes included in the $99 base fee (before any sale bonus). */
-export const INCLUDED_BOXES = 4
+/** Customer-packed large boxes whose transport is included in the $99 base fee. */
+export const INCLUDED_BOXES = 1
 export const LARGE_BOX_CATALOG_ID = "large_box"
-export const EXTRA_ITEM_FEE = 4
+export const EXTRA_ITEM_FEE = 10
 
 /** Flip to false to end the summer sale (pricing + UI badges). */
-export const SUMMER_SALE_ACTIVE = true
+export const SUMMER_SALE_ACTIVE = false
 export const SUMMER_SALE_FREE_LARGE_BOXES = 2
 export const SUMMER_SALE_ENDS_LABEL = "ENDS SEP 30"
 export const SUMMER_SALE_BOOK_BY = "September 30"
@@ -69,7 +69,7 @@ export function summerSaleExtraBoxesLine(): string {
 
 /** Large-box card label for move-in item selection. */
 export function largeBoxIncludedLabel(): string {
-  return `${INCLUDED_BOXES} large boxes included`
+  return "First box transport included"
 }
 
 /** Per-extra item/box label for move-in item selection. */
@@ -97,7 +97,7 @@ export type MoveInSummaryLine = {
 
 /**
  * Per-selected-item lines for the move-in summary sidebar.
- * Large-box extras and other items are charged; included boxes show "Included".
+ * The first large box is transport-included; extra boxes and other items are charged.
  */
 export function buildMoveInSummaryLines(
   selection: SelectionMap
@@ -106,18 +106,40 @@ export function buildMoveInSummaryLines(
     const qty = selection[entry.id] ?? 0
     if (qty <= 0) return []
 
-    const isLargeBox = entry.id === LARGE_BOX_CATALOG_ID
-    const charge = isLargeBox
-      ? moveInLargeBoxLineCharge(qty)
-      : moveInOtherItemLineCharge(qty)
+    if (entry.id === LARGE_BOX_CATALOG_ID) {
+      const includedQty = Math.min(qty, effectiveIncludedBoxes())
+      const extraQty = Math.max(0, qty - effectiveIncludedBoxes())
+      const lines: MoveInSummaryLine[] = []
+      if (includedQty > 0) {
+        lines.push({
+          catalogId: `${entry.id}-included`,
+          name: entry.name,
+          qty: includedQty,
+          charge: 0,
+          chargeLabel: "Included",
+        })
+      }
+      if (extraQty > 0) {
+        const charge = extraQty * EXTRA_ITEM_FEE
+        lines.push({
+          catalogId: entry.id,
+          name: `Extra ${entry.name.toLowerCase()}`,
+          qty: extraQty,
+          charge,
+          chargeLabel: `$${charge}`,
+        })
+      }
+      return lines
+    }
 
+    const charge = moveInOtherItemLineCharge(qty)
     return [
       {
         catalogId: entry.id,
         name: entry.name,
         qty,
         charge,
-        chargeLabel: charge === 0 && isLargeBox ? "Included" : `$${charge}`,
+        chargeLabel: `$${charge}`,
       },
     ]
   })
@@ -187,7 +209,8 @@ export function provincesMatch(
 
 /**
  * Compute one-time move-in total from driving distance (km) and selection counts.
- * The base fee covers large boxes only; other items are always billed per item.
+ * The base fee covers transport of the first customer-packed large box.
+ * Extra boxes and other items are billed per item.
  * Out-of-province homes and distances beyond MAX_AUTO_KM require a custom quote.
  * Rounds up to the nearest dollar.
  */

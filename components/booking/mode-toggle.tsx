@@ -1,8 +1,6 @@
 "use client"
 
-import { GraduationCap, Package } from "lucide-react"
-
-import { cn } from "@/lib/utils"
+import { Package, Truck } from "lucide-react"
 
 export type BookFlowMode = "pickup" | "delivery"
 
@@ -15,30 +13,22 @@ export function ModeToggle({
 }) {
   const opts: { id: BookFlowMode; label: string; icon: typeof Package }[] = [
     { id: "pickup", label: "Store my stuff", icon: Package },
-    { id: "delivery", label: "University move-in", icon: GraduationCap },
+    { id: "delivery", label: "University move-in", icon: Truck },
   ]
 
   return (
-    <div className="mb-6 inline-flex max-w-full gap-1 rounded-full bg-muted p-1">
-      {opts.map(({ id, label, icon: Icon }) => {
-        const on = mode === id
-        return (
-          <button
-            key={id}
-            type="button"
-            onClick={() => onChange(id)}
-            className={cn(
-              "flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-bold transition-all",
-              on
-                ? "bg-card text-primary shadow-brand"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <Icon className="h-4 w-4" />
-            {label}
-          </button>
-        )
-      })}
+    <div className="seg" role="group" aria-label="What do you need?">
+      {opts.map(({ id, label, icon: Icon }) => (
+        <button
+          key={id}
+          type="button"
+          aria-pressed={mode === id}
+          onClick={() => onChange(id)}
+        >
+          <Icon size={18} />
+          {label}
+        </button>
+      ))}
     </div>
   )
 }

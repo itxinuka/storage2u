@@ -51,13 +51,10 @@ export default async function MoveInCompletePage({
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="border-b border-border bg-card/80 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1180px] items-center justify-between px-6">
-          <Logo size="lg" />
-          <Link
-            href="/"
-            className="text-sm font-semibold text-muted-foreground hover:text-primary"
-          >
+      <header className="bk-top">
+        <div className="wrap">
+          <Logo size="lg" onColor />
+          <Link className="bk-exit" href="/">
             Exit
           </Link>
         </div>
@@ -72,6 +69,9 @@ export default async function MoveInCompletePage({
               Move-in booked!
             </h2>
             <p className="mx-auto mt-3 max-w-md text-[15px] leading-relaxed text-muted-foreground">
+              {!booking.own_boxes && booking.box_delivery_date
+                ? `Your empty boxes arrive on ${formatDisplayDate(booking.box_delivery_date)}. `
+                : ""}
               We&apos;ll pick up from <strong className="text-foreground">{addressLine}</strong>{" "}
               and deliver to {campus?.name ?? university?.name} on{" "}
               {formatDisplayDate(booking.move_in_date)}.

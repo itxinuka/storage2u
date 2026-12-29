@@ -5,6 +5,7 @@ type ItemIconName =
   | "backpack"
   | "monitor"
   | "box"
+  | "mattress"
   | "mirror"
   | "duffel"
   | "skis"
@@ -46,6 +47,12 @@ const ITEM_PATHS: Record<ItemIconName, PathEntry[]> = {
     "M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z",
     "m3.3 7 8.7 5 8.7-5",
     "M12 22V12",
+  ],
+  mattress: [
+    "M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8",
+    "M4 10V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4",
+    "M12 4v6",
+    "M2 18h20",
   ],
   mirror: [
     "M5 3h14a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z",

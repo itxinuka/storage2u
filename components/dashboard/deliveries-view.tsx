@@ -81,6 +81,7 @@ function DetailRow({
 function DeliveryCard({ delivery }: { delivery: DeliveryDisplay }) {
 
   const isPickup = delivery.kind === "pickup"
+  const isBoxDrop = delivery.kind === "box"
 
   const isActive =
 
@@ -88,7 +89,7 @@ function DeliveryCard({ delivery }: { delivery: DeliveryDisplay }) {
 
     delivery.status === "pending" ||
 
-    (isPickup && delivery.status === "scheduled")
+    ((isPickup || isBoxDrop) && delivery.status === "scheduled")
 
   const showProgress = delivery.status === "in_transit"
 
@@ -116,7 +117,7 @@ function DeliveryCard({ delivery }: { delivery: DeliveryDisplay }) {
 
           <Badge variant="outline" className="rounded-full border-transparent bg-muted font-bold">
 
-            {isPickup ? "Pickup" : "Return delivery"}
+            {isBoxDrop ? "Empty boxes" : isPickup ? "Pickup" : "Return delivery"}
 
           </Badge>
 
@@ -140,7 +141,9 @@ function DeliveryCard({ delivery }: { delivery: DeliveryDisplay }) {
 
           icon={CalendarDays}
 
-          label={isPickup ? "Pickup date" : "Requested date"}
+          label={
+            isBoxDrop ? "Boxes arrive" : isPickup ? "Pickup date" : "Requested date"
+          }
 
           value={delivery.requestedDateLabel}
 
@@ -156,7 +159,13 @@ function DeliveryCard({ delivery }: { delivery: DeliveryDisplay }) {
 
           icon={MapPin}
 
-          label={isPickup ? "Pickup address" : "Delivery address"}
+          label={
+            isBoxDrop
+              ? "Box delivery address"
+              : isPickup
+                ? "Pickup address"
+                : "Delivery address"
+          }
 
           value={delivery.address}
 
@@ -192,7 +201,7 @@ function DeliveryCard({ delivery }: { delivery: DeliveryDisplay }) {
 
 
 
-      {isActive && !isPickup ? (
+      {isActive && !isPickup && !isBoxDrop ? (
 
         <div className="border-t border-border bg-muted/50 p-4">
 

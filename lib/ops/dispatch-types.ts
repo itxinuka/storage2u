@@ -1,6 +1,6 @@
 export type DispatchStopStatus = "scheduled" | "out" | "done"
 
-export type ScheduleStopType = "pickup" | "delivery"
+export type ScheduleStopType = "pickup" | "delivery" | "box"
 
 export type ShiftDriverStatus = "available" | "loading" | "on_route"
 

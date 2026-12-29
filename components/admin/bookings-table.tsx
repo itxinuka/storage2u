@@ -22,6 +22,7 @@ export type AdminBooking = {
   customerName: string
   email: string
   pickupDate: string | null
+  boxDeliveryDate: string | null
   address: string
   itemCount: number
   status: BookingStatus
@@ -118,6 +119,7 @@ export function BookingsTable({ bookings }: BookingsTableProps) {
               <TableHead>Customer name</TableHead>
               <TableHead>Email</TableHead>
               <TableHead>Pickup date</TableHead>
+              <TableHead>Empty boxes</TableHead>
               <TableHead>Address</TableHead>
               <TableHead># of boxes</TableHead>
               <TableHead>Status</TableHead>
@@ -129,7 +131,7 @@ export function BookingsTable({ bookings }: BookingsTableProps) {
             {filteredBookings.length === 0 ? (
               <TableRow>
                 <TableCell
-                  colSpan={8}
+                  colSpan={9}
                   className="h-24 text-center text-muted-foreground"
                 >
                   No bookings found.
@@ -143,6 +145,11 @@ export function BookingsTable({ bookings }: BookingsTableProps) {
                   </TableCell>
                   <TableCell>{booking.email}</TableCell>
                   <TableCell>{formatDate(booking.pickupDate)}</TableCell>
+                  <TableCell>
+                    {booking.boxDeliveryDate
+                      ? formatDate(booking.boxDeliveryDate)
+                      : "—"}
+                  </TableCell>
                   <TableCell className="max-w-[240px] truncate">
                     {booking.address}
                   </TableCell>

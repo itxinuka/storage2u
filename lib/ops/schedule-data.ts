@@ -13,7 +13,7 @@ import { createServiceRoleClient } from "@/lib/supabase/service"
 
 type DispatchAssignmentRow = {
   id: string
-  stop_kind: ScheduleStopType
+  stop_kind: "pickup" | "delivery"
   booking_id: string
   delivery_request_id: string | null
   shift_assignment_id: string | null
@@ -183,6 +183,8 @@ export async function getSchedulePageData(
     upcomingPickupsResult,
     upcomingDeliveriesResult,
     pickupSessionsResult,
+    boxDropsResult,
+    moveInBoxDropsResult,
   ] = await Promise.all([
     supabase
       .from("bookings")
@@ -195,6 +197,9 @@ export async function getSchedulePageData(
         residence,
         time_window,
         status,
+        own_boxes,
+        box_delivery_date,
+        box_delivery_address,
         profiles ( full_name ),
         booking_items ( kind, qty )
       `
@@ -279,6 +284,41 @@ export async function getSchedulePageData(
       )
       .eq("status", "completed")
       .order("completed_at", { ascending: false }),
+    supabase
+      .from("bookings")
+      .select(
+        `
+        id,
+        box_delivery_date,
+        box_delivery_address,
+        pickup_address,
+        university,
+        residence,
+        status,
+        profiles ( full_name ),
+        booking_items ( kind, qty )
+      `
+      )
+      .eq("box_delivery_date", selectedDate)
+      .eq("own_boxes", false)
+      .neq("status", "cancelled"),
+    supabase
+      .from("move_in_bookings")
+      .select(
+        `
+        id,
+        box_delivery_date,
+        box_delivery_address,
+        home_address,
+        contact_name,
+        campus_id,
+        status,
+        items
+      `
+      )
+      .eq("box_delivery_date", selectedDate)
+      .eq("own_boxes", false)
+      .neq("status", "cancelled"),
   ])
 
   const pickupVarianceByBooking = new Map<
@@ -309,6 +349,60 @@ export async function getSchedulePageData(
   )
 
   const schedule: ScheduleStop[] = []
+
+  for (const row of boxDropsResult.data ?? []) {
+    schedule.push({
+      id: row.id,
+      stopKey: `box:${row.id}`,
+      orderId: row.id.slice(0, 8).toUpperCase(),
+      time: "—",
+      customer: profileName(row.profiles),
+      type: "box",
+      university: shortenUniversity(row.university),
+      address:
+        row.box_delivery_address ||
+        [row.residence, row.pickup_address].filter(Boolean).join(" · ") ||
+        row.pickup_address,
+      boxes: countBoxes(row.booking_items),
+      driver: null,
+      driverAssignmentId: null,
+      dispatchAssignmentId: null,
+      status: "scheduled",
+      pickupVariance: null,
+    })
+  }
+
+  for (const row of moveInBoxDropsResult.data ?? []) {
+    const home = row.home_address as {
+      street?: string
+      city?: string
+      province?: string
+      postalCode?: string
+    } | null
+    const homeLine = home
+      ? [home.street, home.city, home.province, home.postalCode]
+          .filter(Boolean)
+          .join(", ")
+      : "—"
+    const items = (row.items ?? {}) as Record<string, number>
+    const boxes = Number(items.large_box ?? 0)
+    schedule.push({
+      id: row.id,
+      stopKey: `box-move-in:${row.id}`,
+      orderId: row.id.slice(0, 8).toUpperCase(),
+      time: "—",
+      customer: row.contact_name ?? "—",
+      type: "box",
+      university: "Move-in",
+      address: row.box_delivery_address || homeLine,
+      boxes,
+      driver: null,
+      driverAssignmentId: null,
+      dispatchAssignmentId: null,
+      status: "scheduled",
+      pickupVariance: null,
+    })
+  }
 
   for (const row of pickupsResult.data ?? []) {
     const assignment = pickupAssignments.get(row.id)

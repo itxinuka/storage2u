@@ -8,7 +8,7 @@ export type ProfileRow = Database["public"]["Tables"]["profiles"]["Row"]
 
 export type DeliveryDisplay = {
   id: string
-  kind: "return" | "pickup"
+  kind: "return" | "pickup" | "box"
   status: DeliveryRequestStatus | "scheduled"
   requestedDate: string | null
   requestedDateLabel: string

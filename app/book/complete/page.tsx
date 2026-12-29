@@ -64,10 +64,10 @@ export default async function BookCompletePage({ searchParams }: CompletePagePro
 function ErrorScreen({ title, message }: { title: string; message: string }) {
   return (
     <div className="min-h-screen bg-background">
-      <header className="border-b border-border bg-card/80 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1180px] items-center justify-between px-6">
-          <Logo size="lg" />
-          <Link href="/" className="text-sm font-semibold text-muted-foreground hover:text-primary">
+      <header className="bk-top">
+        <div className="wrap">
+          <Logo size="lg" onColor />
+          <Link className="bk-exit" href="/">
             Exit
           </Link>
         </div>

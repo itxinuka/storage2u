@@ -12,6 +12,8 @@ type BookingRow = {
   status: BookingStatus
   pickup_date: string | null
   pickup_address: string
+  own_boxes: boolean
+  box_delivery_date: string | null
   created_at: string
   profiles: {
     full_name: string | null
@@ -31,6 +33,8 @@ export default async function AdminBookingsPage() {
       status,
       pickup_date,
       pickup_address,
+      own_boxes,
+      box_delivery_date,
       created_at,
       profiles (
         full_name,
@@ -53,6 +57,8 @@ export default async function AdminBookingsPage() {
       customerName: row.profiles?.full_name ?? "—",
       email: row.profiles?.email ?? "—",
       pickupDate: row.pickup_date,
+      boxDeliveryDate:
+        !row.own_boxes && row.box_delivery_date ? row.box_delivery_date : null,
       address: row.pickup_address,
       itemCount: row.items?.length ?? 0,
       status: row.status,

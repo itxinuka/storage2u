@@ -778,6 +778,7 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
       boxCount: input.boxes,
       itemCount: input.items,
       scheduledDate: formatScheduleDate(input.date),
+      boxDeliveryDate: null,
       monthlyTotalCents,
       monthlyDisplay: `$${total}/mo`,
       createdAt: booking.created_at,

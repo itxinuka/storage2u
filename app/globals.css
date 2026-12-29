@@ -43,17 +43,22 @@
   --color-purple-soft: var(--purple-soft);
   --color-purple-50: var(--purple-50);
   --color-purple-100: var(--purple-100);
+  --color-purple-300: var(--purple-300);
   --color-lime-soft: var(--lime-soft);
   --color-brand-primary: var(--brand-primary);
   --color-brand-accent: var(--brand-accent);
-  --radius-pill: var(--radius-pill);
-  --radius-sm: calc(var(--radius) * 0.5);
-  --radius-md: calc(var(--radius) * 0.75);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.25);
-  --radius-2xl: calc(var(--radius) * 1.5);
-  --radius-3xl: calc(var(--radius) * 2);
-  --radius-4xl: calc(var(--radius) * 2.5);
+  --color-indigo-900: var(--indigo-900);
+  --color-text-strong: var(--text-strong);
+  --color-text-body: var(--text-body);
+  --color-text-muted: var(--text-muted);
+  --radius-pill: 9999px;
+  --radius-sm: 8px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-xl: 32px;
+  --radius-2xl: 48px;
+  --radius-3xl: 48px;
+  --radius-4xl: 48px;
 }
 
 :root {
@@ -63,12 +68,33 @@
   /* Raw brand primitives (exposed for components that need a softer tint) */
   --purple-50: #f3ecff;
   --purple-100: #e9ddff;
+  --purple-300: #d0bcff;
   --purple-500: #8455ef;
   --purple-600: #6b38d4; /* PRIMARY */
   --purple-700: #5516be;
 
+  --lime-200: #e4fbb8;
+  --lime-300: #cff786;
+  --lime-400: #cdf77f;
   --lime-500: #bff365;
   --lime-600: #a4d64c;
+  --lime-ink: #354e00;
+  --lime-ink-strong: #243600;
+
+  --indigo-900: #181445;
+  --indigo-700: #2d2a5b;
+  --indigo-500: #494454;
+
+  --lavender-0: #ffffff;
+  --lavender-50: #fcf8ff;
+  --lavender-100: #f6f2ff;
+  --lavender-200: #efebff;
+  --lavender-300: #e9e5ff;
+  --lavender-400: #e3dfff;
+  --lavender-500: #dad6ff;
+
+  --outline: #7b7486;
+  --outline-variant: #cbc3d7;
 
   --red-100: #ffdad6;
   --red-600: #ba1a1a;
@@ -78,44 +104,60 @@
   /* Semantic brand aliases (buttons, CTAs) */
   --brand-primary: var(--purple-600);
   --brand-primary-hover: var(--purple-700);
+  --brand-primary-soft: var(--purple-100);
   --on-primary: #ffffff;
   --brand-accent: var(--lime-500);
   --brand-accent-hover: var(--lime-600);
-  --on-accent: #243600;
-  --surface-muted: #efebff;
-  --text-body: #2d2a5b;
+  --brand-accent-soft: var(--lime-200);
+  --on-accent: var(--lime-ink-strong);
+  --bg-app: var(--lavender-50);
+  --bg-dim: var(--lavender-500);
+  --surface-card: var(--lavender-0);
+  --surface-sunken: var(--lavender-100);
+  --surface-muted: var(--lavender-200);
+  --surface-inverse: var(--indigo-900);
+  --on-inverse: var(--lavender-50);
+  --text-strong: var(--indigo-900);
+  --text-body: var(--indigo-700);
+  --text-muted: var(--indigo-500);
+  --text-on-color: #ffffff;
+  --border-soft: var(--outline-variant);
+  --border-strong: var(--outline);
+  --ring-focus: var(--purple-500);
+  --radius-sm: 8px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-xl: 32px;
+  --radius-2xl: 48px;
   --radius-pill: 9999px;
 
-  --background: #fcf8ff; /* lavender-50 / bg-app */
-  --foreground: #181445; /* indigo-900 / text-strong */
-  --card: #ffffff;
-  --card-foreground: #181445;
-  --popover: #ffffff;
-  --popover-foreground: #181445;
-  --primary: #6b38d4;
-  --primary-foreground: #ffffff;
-  --secondary: #f6f2ff; /* lavender-100 / surface-sunken */
-  --secondary-foreground: #181445;
-  --muted: #f6f2ff; /* surface-sunken */
-  --muted-foreground: #494454; /* indigo-500 / text-muted */
-  --accent: #bff365; /* lime-500 */
-  --accent-foreground: #243600; /* lime-ink-strong */
-  --destructive: #ba1a1a;
-  --border: #cbc3d7; /* outline-variant / border-soft */
-  --input: #cbc3d7;
-  --ring: #8455ef; /* purple-500 */
-  --purple-soft: #e9ddff; /* purple-100 */
-  --lime-soft: #e4fbb8; /* lime-200 */
+  --background: var(--bg-app);
+  --foreground: var(--text-strong);
+  --card: var(--surface-card);
+  --card-foreground: var(--text-strong);
+  --popover: var(--surface-card);
+  --popover-foreground: var(--text-strong);
+  --primary: var(--brand-primary);
+  --primary-foreground: var(--on-primary);
+  --secondary: var(--surface-sunken);
+  --secondary-foreground: var(--text-strong);
+  --muted: var(--surface-sunken);
+  --muted-foreground: var(--text-muted);
+  --accent: var(--brand-accent);
+  --accent-foreground: var(--on-accent);
+  --destructive: var(--danger-fg);
+  --border: var(--border-soft);
+  --input: var(--border-soft);
+  --ring: var(--ring-focus);
+  --purple-soft: var(--purple-100);
+  --lime-soft: var(--lime-200);
   --chart-1: #6b38d4;
   --chart-2: #bff365;
   --chart-3: #494454;
   --chart-4: #f6f2ff;
   --chart-5: #cbc3d7;
 
-  /* Tiered radius scale — base drives shadcn's derived sm/md/lg/xl tokens.
-     0.75rem keeps cards at 24px (radius-3xl) and tiles ~18px, while buttons,
-     badges and chips stay full pills via rounded-full. */
-  --radius: 0.75rem;
+  --radius: var(--radius-md);
 
   --sidebar: #ffffff;
   --sidebar-foreground: #181445;
@@ -128,9 +170,14 @@
 
   /* Pillowy, purple-tinted elevation (no harsh black drop shadows) */
   --shadow-sm: 0 2px 8px -2px rgba(107, 56, 212, 0.1);
-  --shadow-brand: 0 8px 24px -6px rgba(107, 56, 212, 0.14);
-  --shadow-brand-lg: 0 18px 44px -10px rgba(107, 56, 212, 0.2);
+  --shadow-md: 0 8px 24px -6px rgba(107, 56, 212, 0.14);
+  --shadow-lg: 0 18px 44px -10px rgba(107, 56, 212, 0.2);
+  --shadow-xl: 0 28px 64px -16px rgba(107, 56, 212, 0.26);
+  --shadow-accent: 0 10px 28px -8px rgba(164, 214, 76, 0.5);
+  --shadow-brand: var(--shadow-md);
+  --shadow-brand-lg: var(--shadow-lg);
   --ease-squish: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .dark {

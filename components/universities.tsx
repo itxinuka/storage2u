@@ -1,43 +1,82 @@
-import Image from "next/image"
+"use client"
 
-import { SectionHeader } from "@/components/section-header"
-import { Badge } from "@/components/ui/badge"
-import { siteContent } from "@/lib/site-content"
+import Link from "next/link"
+import { ArrowRight, Check } from "lucide-react"
 
-export function Universities() {
+import {
+  CAMPUS_REGIONS,
+  CAMPUSES,
+  OPEN_CAMPUSES,
+  openCampusNames,
+  type CampusId,
+} from "@/lib/campuses"
+
+export function Universities({
+  campus,
+  onPick,
+}: {
+  campus: CampusId | null
+  onPick: (id: CampusId) => void
+}) {
+  const anyFull = OPEN_CAMPUSES.length < CAMPUSES.length
+
   return (
-    <section id="universities" className="bg-muted py-20 md:py-24 lg:py-[100px]">
-      <div className="mx-auto max-w-[1180px] px-6 lg:px-7">
-        <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
-          <SectionHeader
-            eyebrow="Campus coverage"
-            title="We serve your university"
-            description="Storage2U runs at Memorial, StFX, Dalhousie, and CNA across Atlantic Canada."
-          />
-          <Badge className="w-fit rounded-full bg-purple-soft px-4 py-1.5 text-primary">
-            4 Atlantic campuses
-          </Badge>
+    <section className="sec" id="universities">
+      <div className="wrap">
+        <div className="sec-head">
+          <h2>We serve your university</h2>
+          <p>
+            {anyFull ? (
+              <>
+                We&apos;re booking at <b>{openCampusNames()}</b> right now. Our other
+                campuses are fully booked for the time being.
+              </>
+            ) : (
+              <>
+                Storage2U runs at {CAMPUSES.length} campuses across Atlantic
+                Canada. Pick yours to start a booking.
+              </>
+            )}
+          </p>
         </div>
-
-        <div className="mt-10 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-          {siteContent.universities.map((uni) => (
-            <div
-              key={uni.name}
-              className="flex flex-col overflow-hidden rounded-2xl bg-card shadow-brand"
-            >
-              <div className="flex h-[88px] items-center justify-center bg-white px-4">
-                <Image
-                  src={uni.logo}
-                  alt={`${uni.short} logo`}
-                  width={480}
-                  height={160}
-                  className="h-12 w-auto max-w-full object-contain"
-                />
-              </div>
-              <div className="border-t border-border px-4 py-3">
-                <p className="text-sm font-bold text-foreground">{uni.short}</p>
-                <p className="text-xs text-muted-foreground">{uni.location}</p>
-              </div>
+        <div className="board">
+          {CAMPUS_REGIONS.map((region, regionIndex) => (
+            <div className="board-region" key={region}>
+              <h3>{region}</h3>
+              {CAMPUSES.filter((item) => item.region === region).map((item) =>
+                item.full ? (
+                  <div className="board-full" key={item.id}>
+                    <b>{item.short}</b>
+                    <span>
+                      {item.name}
+                      <small>{item.city}</small>
+                    </span>
+                    <em className="tag-full">Fully booked</em>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    key={item.id}
+                    aria-pressed={campus === item.id}
+                    onClick={() => onPick(item.id)}
+                  >
+                    <b>{item.short}</b>
+                    <span>
+                      {item.name}
+                      <small>{item.city}</small>
+                      {anyFull ? <em className="tag-open">Booking open</em> : null}
+                    </span>
+                    {campus === item.id ? (
+                      <Check size={18} strokeWidth={3} />
+                    ) : (
+                      <ArrowRight size={18} />
+                    )}
+                  </button>
+                )
+              )}
+              {regionIndex === CAMPUS_REGIONS.length - 1 ? (
+                <Link href="/contact">Somewhere else? Tell us where to go next.</Link>
+              ) : null}
             </div>
           ))}
         </div>

@@ -6,6 +6,7 @@ import { headers } from "next/headers"
 
 import type { BookingMode } from "@/lib/booking-catalog"
 import {
+  bookingSelectionError,
   computeSelectionTotals,
   selectionToLineItems,
 } from "@/lib/booking-catalog"
@@ -23,10 +24,16 @@ import {
   BOOKING_PAUSED_MESSAGE,
   isBookingPaused,
 } from "@/lib/booking-pause"
+import {
+  FULLY_BOOKED_MESSAGE,
+  isBookableStorageUniversity,
+} from "@/lib/campuses"
 import { monthlyTotalWithProtection } from "@/lib/protection-plan"
 import { validateBookingSchedule, type BookingBlock } from "@/lib/booking-availability"
+import { validateBoxDelivery } from "@/lib/box-delivery"
 import { getBookingBlocks } from "@/lib/ops/availability-data"
 import { ensureBookingUnits } from "@/lib/ops/booking-units"
+import { preservedProfileEmail } from "@/lib/account-profile"
 import { createServiceRoleClient } from "@/lib/supabase/service"
 
 type BookingItemKind = Database["public"]["Enums"]["booking_item_kind"]
@@ -45,6 +52,9 @@ export type CreateBookingInput = {
   deliveryDate?: string | null
   notes?: string | null
   protectionPlan?: boolean
+  ownBoxes?: boolean
+  boxDeliveryDate?: string | null
+  boxDeliveryAddress?: string | null
 }
 
 export type CreateBookingResult =
@@ -141,14 +151,15 @@ export async function createBooking(
   }
 
   const { userId, email, fullName: clerkFullName } = identity
+  const selectionError = bookingSelectionError(input.selection)
+  if (selectionError) {
+    return { success: false, error: selectionError, code: "validation" }
+  }
+
   const lineItems = selectionToLineItems(input.selection)
-  const { total, count } = computeSelectionTotals(input.selection)
+  const { total, boxCount } = computeSelectionTotals(input.selection)
   const protectionPlan = Boolean(input.protectionPlan)
   const monthlyTotal = monthlyTotalWithProtection(total, protectionPlan)
-
-  if (count === 0) {
-    return { success: false, error: "Add at least one box or item.", code: "validation" }
-  }
 
   const resolvedName = input.fullName.trim() || clerkFullName
   if (!resolvedName) {
@@ -157,6 +168,10 @@ export async function createBooking(
 
   if (!input.university.trim() || !input.address.trim() || !input.phone.trim()) {
     return { success: false, error: "University, address, and phone are required.", code: "validation" }
+  }
+
+  if (!isBookableStorageUniversity(input.university)) {
+    return { success: false, error: FULLY_BOOKED_MESSAGE, code: "validation" }
   }
 
   if (!input.scheduledDate || !input.timeWindow) {
@@ -179,14 +194,34 @@ export async function createBooking(
     return { success: false, error: scheduleError, code: "validation" }
   }
 
+  const boxPlan = validateBoxDelivery({
+    boxCount,
+    ownBoxes: Boolean(input.ownBoxes),
+    boxDeliveryDate: input.boxDeliveryDate,
+    boxDeliveryAddress: input.boxDeliveryAddress,
+    serviceDate: input.scheduledDate,
+    defaultAddress: [input.address.trim(), input.residence.trim()]
+      .filter(Boolean)
+      .join(", "),
+  })
+  if (!boxPlan.ok) {
+    return { success: false, error: boxPlan.error, code: "validation" }
+  }
+
   const supabase = createBookingDb()
+
+  const { data: existingProfile } = await supabase
+    .from("profiles")
+    .select("email")
+    .eq("clerk_user_id", userId)
+    .maybeSingle()
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
     .upsert(
       {
         clerk_user_id: userId,
-        email,
+        email: preservedProfileEmail(existingProfile?.email, email),
         full_name: resolvedName,
         phone: input.phone.trim(),
         university: input.university.trim(),
@@ -214,6 +249,9 @@ export async function createBooking(
       pickup_address: input.address.trim(),
       pickup_date: input.scheduledDate,
       delivery_date: input.deliveryDate ?? null,
+      own_boxes: boxPlan.plan.ownBoxes,
+      box_delivery_date: boxPlan.plan.boxDeliveryDate,
+      box_delivery_address: boxPlan.plan.boxDeliveryAddress,
       university: input.university.trim(),
       residence: input.residence.trim() || null,
       contact_phone: input.phone.trim(),

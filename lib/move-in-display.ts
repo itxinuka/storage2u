@@ -7,6 +7,7 @@ export type MoveInDashboardOrder = {
   id: string
   title: string
   moveInDate: string
+  boxDeliveryDate: string | null
   address: string
   campus: string
   itemsLabel: string
@@ -42,6 +43,10 @@ function toDisplayOrder(booking: MoveInBooking): MoveInDashboardOrder {
     id: booking.id,
     title: university?.name ?? "University move-in",
     moveInDate: formatDate(booking.move_in_date),
+    boxDeliveryDate:
+      !booking.own_boxes && booking.box_delivery_date
+        ? formatDate(booking.box_delivery_date)
+        : null,
     address: `${home.street}, ${home.city}, ${home.province} ${home.postalCode}`,
     campus: campus?.name ?? booking.campus_id,
     itemsLabel: formatSelectionCounts(selection),

@@ -50,6 +50,18 @@ export function getCatalogEntry(id: string): CatalogEntry | undefined {
   return BOOKING_CATALOG.find((x) => x.id === id)
 }
 
+export function isBookableCatalogId(id: string): boolean {
+  return BOOKING_CATALOG.some((entry) => entry.id === id)
+}
+
+/** Catalog ids with qty > 0 that are not on the current new-booking catalogue. */
+export function unknownBookableSelectionIds(selection: SelectionMap): string[] {
+  return Object.entries(selection)
+    .filter(([, qty]) => qty > 0)
+    .map(([id]) => id)
+    .filter((id) => !isBookableCatalogId(id))
+}
+
 export function priceOf(id: string): number {
   return getCatalogEntry(id)?.price ?? 0
 }
@@ -93,29 +105,43 @@ export function selectionToLineItems(selection: SelectionMap) {
     .filter((row): row is NonNullable<typeof row> => row !== null)
 }
 
+export function bookingSelectionError(selection: SelectionMap): string | null {
+  const unknown = unknownBookableSelectionIds(selection)
+  if (unknown.length > 0) {
+    return "One or more selected items are no longer available for new bookings."
+  }
+  const { count } = computeSelectionTotals(selection)
+  if (count === 0) return "Add at least one box or item."
+  return null
+}
+
 export const BOOKING_MODES = {
   pickup: {
     steps: ["Items", "Pickup", "Schedule", "Review"],
     s1Title: "What are you storing?",
     s1Sub:
-      "Add the items you'll store. We'll do a final count at pickup — you only pay for what you store.",
-    s1Note:
-      "Storing something else — instrument, lamp, odd-sized gear? Add a note at pickup and we'll price it on the spot.",
+      "Add boxes and any bigger items. We'll do a final count at pickup — you only pay for what you store.",
     s2Title: "Where should we pick up?",
     s2Sub:
       "We'll come straight to your door on pickup day — no hauling across campus.",
-    addrLabel: "Room / unit & address",
-    s3Title: "Pick a pickup date & time",
+    addrLabel: "Room or unit, and address",
+    s3Title: "Pick a pickup date and time",
     s3Sub:
-      "Choose a day and a one-hour-ish window. You can reschedule any time before pickup.",
-    schedLabel: "Time window",
+      "Choose a day and a window. You can reschedule any time before pickup.",
+    dropTitle: "Schedule your boxes and pickup",
+    dropSub:
+      "First we bring your empty boxes. Once you've packed them, we come back and pick them up.",
+    schedLabel: "Pickup time",
+    sameAddress: "My pickup address",
+    handBack: "at pickup",
+    serviceDay: "Pickup day",
     reviewSub: "Quick once-over before we confirm your pickup.",
     storeLabel: "Storing",
     whereLabel: "Pickup from",
     whenLabel: "Pickup",
     showPlanned: true,
     summaryTitle: "Your pickup",
-    payCta: "Pay & book pickup",
+    payCta: "Pay and book pickup",
     confTitle: "You're all booked!",
     confVerb: "Our team will be at",
   },

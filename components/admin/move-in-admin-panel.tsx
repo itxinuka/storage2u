@@ -25,6 +25,7 @@ export type AdminMoveInBooking = {
   address: string
   distanceKm: number
   moveInDate: string
+  boxDeliveryDate: string | null
   totalCents: number
   status: MoveInStatus
   createdAt: string
@@ -34,7 +35,7 @@ export type AdminMoveInQuoteRequest = {
   id: string
   name: string
   email: string
-  phone: string
+  phone: string | null
   universityName: string
   campusName: string
   address: string
@@ -120,6 +121,7 @@ export function MoveInAdminPanel({
                 <TableHead>Address</TableHead>
                 <TableHead>Distance</TableHead>
                 <TableHead>Date</TableHead>
+                <TableHead>Empty boxes</TableHead>
                 <TableHead>Total</TableHead>
                 <TableHead>Status</TableHead>
               </TableRow>
@@ -127,7 +129,7 @@ export function MoveInAdminPanel({
             <TableBody>
               {sortedBookings.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center text-muted-foreground">
+                  <TableCell colSpan={8} className="text-center text-muted-foreground">
                     No move-in bookings yet.
                   </TableCell>
                 </TableRow>
@@ -147,6 +149,9 @@ export function MoveInAdminPanel({
                       <TableCell className="max-w-[200px] truncate">{b.address}</TableCell>
                       <TableCell>{b.distanceKm.toFixed(1)} km</TableCell>
                       <TableCell>{formatDate(b.moveInDate)}</TableCell>
+                      <TableCell>
+                        {b.boxDeliveryDate ? formatDate(b.boxDeliveryDate) : "Own boxes"}
+                      </TableCell>
                       <TableCell>{formatMoney(b.totalCents)}</TableCell>
                       <TableCell>
                         <Badge variant="outline" className={badge.className}>
@@ -186,7 +191,7 @@ export function MoveInAdminPanel({
                     <TableCell>
                       <div className="font-medium">{q.name}</div>
                       <div className="text-xs text-muted-foreground">
-                        {q.email} · {q.phone}
+                        {q.phone ? `${q.email} · ${q.phone}` : q.email}
                       </div>
                     </TableCell>
                     <TableCell>

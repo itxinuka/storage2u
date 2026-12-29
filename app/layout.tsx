@@ -8,6 +8,7 @@ import { TawkToScript } from "@/components/tawk-to-script"
 import { Toaster } from "@/components/ui/sonner"
 
 import "./globals.css"
+import "./public-site.css"
 
 const plusJakarta = Plus_Jakarta_Sans({
   variable: "--font-sans",

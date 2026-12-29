@@ -6,6 +6,7 @@ import {
   Check,
 } from "lucide-react"
 
+import { ClearBookingCheckoutState } from "@/components/booking/clear-booking-checkout-state"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Logo } from "@/components/logo"
@@ -68,10 +69,11 @@ export function BookingConfirmation({
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="border-b border-border bg-card/80 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1180px] items-center justify-between px-6">
-          <Logo size="lg" />
-          <Link href="/" className="text-sm font-semibold text-muted-foreground hover:text-primary">
+      <ClearBookingCheckoutState />
+      <header className="bk-top">
+        <div className="wrap">
+          <Logo size="lg" onColor />
+          <Link className="bk-exit" href="/">
             Exit
           </Link>
         </div>
@@ -86,12 +88,34 @@ export function BookingConfirmation({
               {M.confTitle}
             </h2>
             <p className="mx-auto mt-3 max-w-md text-[15px] leading-relaxed text-muted-foreground">
-              We&apos;ve saved your booking. {M.confVerb}{" "}
+              We&apos;ve saved your booking.{" "}
+              {!booking.own_boxes && booking.box_delivery_date
+                ? `Your empty boxes arrive on ${formatDisplayDate(booking.box_delivery_date)}. `
+                : ""}
+              {M.confVerb}{" "}
               <strong className="text-foreground">{booking.pickup_address}</strong> on{" "}
               {formatDisplayDate(booking.pickup_date)}.
             </p>
             <Card className="mx-auto mt-6 max-w-md gap-0 border-0 py-0 text-left shadow-[inset_0_0_0_1px_var(--color-border)]">
               <CardContent className="space-y-3.5 p-5">
+                {!booking.own_boxes && booking.box_delivery_date ? (
+                  <>
+                    <div className="flex items-center gap-3">
+                      <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-purple-soft">
+                        <Box className="h-5 w-5 text-primary" />
+                      </span>
+                      <div>
+                        <p className="font-bold text-foreground">
+                          Empty boxes arrive {formatDisplayDate(booking.box_delivery_date)}
+                        </p>
+                        <p className="text-sm text-muted-foreground">
+                          {booking.box_delivery_address || booking.pickup_address}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="h-px bg-border" />
+                  </>
+                ) : null}
                 <div className="flex items-center gap-3">
                   <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-purple-soft">
                     <CalendarDays className="h-5 w-5 text-primary" />

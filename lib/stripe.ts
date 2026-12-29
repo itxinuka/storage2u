@@ -38,20 +38,17 @@ export async function getActiveSubscription(
 }
 
 /**
- * Sum of the active Stripe subscription line items (in cents) for the customer
- * matched by email. Returns null when Stripe is not configured, there is no
+ * Sum of the active Stripe subscription line items (in cents) for the linked
+ * customer. Returns null when Stripe is not configured, there is no
  * matching customer/subscription, or the lookup fails.
  */
 export async function getActiveSubscriptionMonthlyCents(
-  email: string | null
+  customerId: string | null
 ): Promise<number | null> {
   const stripe = getStripe()
-  if (!stripe || !email) return null
+  if (!stripe || !customerId) return null
 
   try {
-    const customerId = await findCustomerId(stripe, email)
-    if (!customerId) return null
-
     const subscriptions = await stripe.subscriptions.list({
       customer: customerId,
       status: "active",
@@ -73,20 +70,17 @@ export async function getActiveSubscriptionMonthlyCents(
 }
 
 /**
- * Creates a Stripe billing portal session for the customer matched by email.
+ * Creates a Stripe billing portal session for the linked customer.
  * Returns null when Stripe is not configured or no customer exists.
  */
 export async function createBillingPortalUrl(
-  email: string | null,
+  customerId: string | null,
   returnUrl: string
 ): Promise<string | null> {
   const stripe = getStripe()
-  if (!stripe || !email) return null
+  if (!stripe || !customerId) return null
 
   try {
-    const customerId = await findCustomerId(stripe, email)
-    if (!customerId) return null
-
     const session = await stripe.billingPortal.sessions.create({
       customer: customerId,
       return_url: returnUrl,
@@ -94,6 +88,21 @@ export async function createBillingPortalUrl(
     return session.url
   } catch {
     return null
+  }
+}
+
+export async function updateStripeCustomerEmail(
+  customerId: string,
+  email: string
+): Promise<boolean> {
+  const stripe = getStripe()
+  if (!stripe) return true
+
+  try {
+    await stripe.customers.update(customerId, { email })
+    return true
+  } catch {
+    return false
   }
 }
 

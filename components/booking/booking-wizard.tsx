@@ -3,42 +3,25 @@
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { useAuth, useClerk, useUser } from "@clerk/nextjs"
-import {
-  ArrowRight,
-  Box,
-  CalendarDays,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  GraduationCap,
-  Minus,
-  Plus,
-  ShieldCheck,
-  Sparkles,
-  Truck,
-  User,
-} from "lucide-react"
+import { ArrowRight, Check, ChevronDown, ChevronLeft, Plus } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
 import { createBooking, createCheckoutSession } from "@/app/book/actions"
-import { ItemIcon } from "@/components/booking/item-icon"
-import { StepIndicator } from "@/components/booking/step-indicator"
-import { Logo } from "@/components/logo"
-import { Badge } from "@/components/ui/badge"
+import { BookingShell } from "@/components/booking/booking-chrome"
+import { BookingTicket } from "@/components/booking/booking-ticket"
+import { BoxSchedule } from "@/components/booking/box-schedule"
+import { CampusPicker } from "@/components/booking/campus-picker"
+import { StoreCalendar } from "@/components/booking/date-field"
+import { ItemSelectionGrid } from "@/components/booking/item-selection-grid"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
 import {
-  BOOKING_BOXES,
   BOOKING_CATALOG,
-  BOOKING_ITEMS,
   BOOKING_MODES,
   RESIDENCES,
   TIME_WINDOWS,
   computeSelectionTotals,
   formatSelectionCounts,
-  type BookingMode,
   type SelectionMap,
 } from "@/lib/booking-catalog"
 import {
@@ -50,15 +33,34 @@ import {
   type BookingBlock,
 } from "@/lib/booking-availability"
 import {
+  needsBoxDrop,
+  validateBoxDelivery,
+} from "@/lib/box-delivery"
+import {
+  campusIdFromUniversityName,
+  campusStorageName,
+  formatTripDate,
+  loadTrip,
+  tripFromSearchParams,
+} from "@/lib/booking-trip"
+import {
+  BOOKING_DRAFT_KEY,
+  clearPendingCheckout,
+  formFingerprint,
+  readPendingCheckout,
+  writePendingCheckout,
+} from "@/lib/booking-checkout-state"
+import {
+  campusFromStorageUniversity,
+  isBookableStorageUniversity,
+} from "@/lib/campuses"
+import {
+  formatProtectionLimit,
   monthlyTotalWithProtection,
   PLUS_FEE_MONTHLY,
   PLUS_LIMIT,
-  protectionCopy,
   STANDARD_LIMIT,
-  formatProtectionLimit,
 } from "@/lib/protection-plan"
-import { siteContent } from "@/lib/site-content"
-import { cn } from "@/lib/utils"
 
 type BookingWizardProps = {
   bookingBlocks?: BookingBlock[]
@@ -76,11 +78,13 @@ type FormState = {
   timeWindow: string
   deliveryDate: string
   protectionPlan: boolean
+  ownBoxes: boolean
+  boxDeliveryDate: string
+  boxDeliveryAddress: string | null
 }
 
-const defaultSelection: SelectionMap = { medium: 0, large: 0 }
-
-const BOOKING_DRAFT_KEY = "s2u-booking-draft"
+const defaultSelection: SelectionMap = { large_box: 0 }
+const LAST_STEP = 3
 
 type BookingDraft = {
   step: number
@@ -90,7 +94,7 @@ type BookingDraft = {
 function defaultFormState(): FormState {
   return {
     selection: { ...defaultSelection },
-    university: siteContent.universities[0]?.name ?? "",
+    university: "",
     residence: RESIDENCES[0],
     address: "",
     fullName: "",
@@ -99,6 +103,9 @@ function defaultFormState(): FormState {
     timeWindow: "Afternoon (12–4 PM)",
     deliveryDate: "",
     protectionPlan: false,
+    ownBoxes: false,
+    boxDeliveryDate: "",
+    boxDeliveryAddress: null,
   }
 }
 
@@ -109,6 +116,28 @@ function createDefaultDraft(): BookingDraft {
   }
 }
 
+function checkoutFingerprint(form: FormState) {
+  return formFingerprint({
+    selection: Object.fromEntries(
+      Object.entries(form.selection).sort(([left], [right]) =>
+        left.localeCompare(right)
+      )
+    ),
+    university: form.university,
+    residence: form.residence,
+    address: form.address,
+    fullName: form.fullName,
+    phone: form.phone,
+    scheduledDate: form.scheduledDate,
+    timeWindow: form.timeWindow,
+    deliveryDate: form.deliveryDate,
+    protectionPlan: form.protectionPlan,
+    ownBoxes: form.ownBoxes,
+    boxDeliveryDate: form.boxDeliveryDate,
+    boxDeliveryAddress: form.boxDeliveryAddress,
+  })
+}
+
 function readStoredBookingDraft(): BookingDraft {
   const fallback = createDefaultDraft()
   if (typeof window === "undefined") return fallback
@@ -117,265 +146,19 @@ function readStoredBookingDraft(): BookingDraft {
     if (!raw) return fallback
     const draft = JSON.parse(raw) as BookingDraft
     return {
-      step: Math.min(Math.max(Number(draft.step) || 0, 0), 3),
-      form: { ...defaultFormState(), ...draft.form, selection: draft.form?.selection ?? defaultSelection },
+      step: Math.min(Math.max(Number(draft.step) || 0, 0), LAST_STEP),
+      form: {
+        ...defaultFormState(),
+        ...draft.form,
+        university: isBookableStorageUniversity(draft.form?.university ?? "")
+          ? draft.form!.university
+          : "",
+        selection: draft.form?.selection ?? defaultSelection,
+      },
     }
   } catch {
     return fallback
   }
-}
-
-function StepHead({ title, sub }: { title: string; sub: string }) {
-  return (
-    <div className="mb-6">
-      <h2 className="text-2xl font-extrabold tracking-tight text-foreground">{title}</h2>
-      <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">{sub}</p>
-    </div>
-  )
-}
-
-function FieldLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-muted-foreground">
-      {children}
-    </span>
-  )
-}
-
-/** Prototype "fake-input": tall pill field with an inset 2px stroke (no border). */
-const FIELD_CLASS =
-  "h-[52px] w-full rounded-full border-0 bg-card px-5 text-[15px] font-medium text-foreground shadow-[inset_0_0_0_2px_var(--color-border)] outline-none transition-shadow placeholder:font-normal placeholder:text-muted-foreground focus-visible:shadow-[inset_0_0_0_2px_var(--color-primary)] focus-visible:ring-0"
-
-function Counter({
-  value,
-  onChange,
-}: {
-  value: number
-  onChange: (next: number) => void
-}) {
-  return (
-    <div className="flex items-center gap-4">
-      <button
-        type="button"
-        aria-label="Decrease"
-        disabled={value <= 0}
-        onClick={() => onChange(Math.max(0, value - 1))}
-        className="inline-flex h-9 w-9 items-center justify-center rounded-full border-2 border-border bg-card text-lg font-bold text-foreground disabled:opacity-40"
-      >
-        <Minus className="h-4 w-4" />
-      </button>
-      <span className="min-w-[22px] text-center text-xl font-extrabold tabular-nums text-foreground">
-        {value}
-      </span>
-      <button
-        type="button"
-        aria-label="Increase"
-        onClick={() => onChange(value + 1)}
-        className="inline-flex h-9 w-9 items-center justify-center rounded-full border-2 border-border bg-card text-lg font-bold text-foreground"
-      >
-        <Plus className="h-4 w-4" />
-      </button>
-    </div>
-  )
-}
-
-function ScheduleCalendar({
-  value,
-  onChange,
-  blocks,
-}: {
-  value: string
-  onChange: (iso: string) => void
-  blocks: BookingBlock[]
-}) {
-  const today = useMemo(() => {
-    const d = new Date()
-    d.setHours(0, 0, 0, 0)
-    return d
-  }, [])
-
-  const [view, setView] = useState(() => {
-    const base = value ? new Date(`${value}T12:00:00`) : today
-    return new Date(base.getFullYear(), base.getMonth(), 1)
-  })
-
-  const dow = ["S", "M", "T", "W", "T", "F", "S"]
-  const year = view.getFullYear()
-  const month = view.getMonth()
-  const firstWeekday = new Date(year, month, 1).getDay()
-  const daysInMonth = new Date(year, month + 1, 0).getDate()
-  const monthLabel = view.toLocaleDateString("en-CA", {
-    month: "long",
-    year: "numeric",
-  })
-  const atCurrentMonth =
-    year === today.getFullYear() && month === today.getMonth()
-
-  const toIso = (d: number) =>
-    `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`
-
-  const cells: React.ReactNode[] = []
-  for (let i = 0; i < firstWeekday; i++) {
-    cells.push(<span key={`empty-${i}`} aria-hidden />)
-  }
-  for (let d = 1; d <= daysInMonth; d++) {
-    const iso = toIso(d)
-    const past = new Date(year, month, d) < today
-    const blocked = isDateFullyBlocked(iso, blocks)
-    const disabled = past || blocked
-    const selected = iso === value
-    cells.push(
-      <button
-        key={d}
-        type="button"
-        disabled={disabled}
-        aria-pressed={selected}
-        onClick={() => onChange(iso)}
-        className={cn(
-          "flex aspect-square items-center justify-center rounded-full text-sm font-semibold transition-colors",
-          selected
-            ? "bg-primary text-primary-foreground"
-            : disabled
-              ? "cursor-not-allowed text-border"
-              : "bg-muted text-foreground hover:bg-purple-100"
-        )}
-      >
-        {d}
-      </button>
-    )
-  }
-
-  return (
-    <div className="max-w-[360px] rounded-3xl bg-card p-5 shadow-[inset_0_0_0_1px_var(--color-border)]">
-      <div className="mb-3.5 flex items-center justify-between">
-        <button
-          type="button"
-          aria-label="Previous month"
-          disabled={atCurrentMonth}
-          onClick={() => setView(new Date(year, month - 1, 1))}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full border-[1.5px] border-border bg-card text-foreground transition-colors hover:bg-muted disabled:opacity-40"
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </button>
-        <span className="text-[15px] font-bold text-foreground">{monthLabel}</span>
-        <button
-          type="button"
-          aria-label="Next month"
-          onClick={() => setView(new Date(year, month + 1, 1))}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full border-[1.5px] border-border bg-card text-foreground transition-colors hover:bg-muted"
-        >
-          <ChevronRight className="h-4 w-4" />
-        </button>
-      </div>
-      <div className="mb-1.5 grid grid-cols-7 gap-1.5">
-        {dow.map((d, i) => (
-          <span
-            key={i}
-            className="py-1 text-center text-[11px] font-bold text-muted-foreground"
-          >
-            {d}
-          </span>
-        ))}
-      </div>
-      <div className="grid grid-cols-7 gap-1.5">{cells}</div>
-    </div>
-  )
-}
-
-function OrderSummary({
-  selection,
-  protectionPlan,
-}: {
-  selection: SelectionMap
-  protectionPlan: boolean
-}) {
-  const M = BOOKING_MODES.pickup
-  const { total } = computeSelectionTotals(selection)
-  const monthlyTotal = monthlyTotalWithProtection(total, protectionPlan)
-  const countsLabel = formatSelectionCounts(selection)
-
-  return (
-    <aside className="space-y-3 self-start lg:sticky lg:top-24">
-      <Card className="gap-0 border-0 py-0 shadow-brand">
-        <CardContent className="flex flex-col gap-3.5 p-6">
-          <h3 className="text-lg font-extrabold text-foreground">{M.summaryTitle}</h3>
-          <div className="space-y-2">
-            {BOOKING_CATALOG.map((entry) =>
-              selection[entry.id] ? (
-                <div
-                  key={entry.id}
-                  className="flex items-baseline justify-between gap-3 text-sm"
-                >
-                  <span className="text-muted-foreground">
-                    {entry.name} × {selection[entry.id]}
-                  </span>
-                  <span className="font-semibold text-foreground">
-                    ${entry.price * selection[entry.id]!}/mo
-                  </span>
-                </div>
-              ) : null
-            )}
-            {protectionPlan ? (
-              <div className="flex items-baseline justify-between gap-3 text-sm">
-                <span className="text-muted-foreground">Protection Plan</span>
-                <span className="font-semibold text-foreground">
-                  ${PLUS_FEE_MONTHLY}/mo
-                </span>
-              </div>
-            ) : null}
-          </div>
-          <div className="h-px bg-border" />
-          <div className="flex items-baseline justify-between">
-            <span className="text-sm text-muted-foreground">{countsLabel}</span>
-            <span className="text-2xl font-extrabold text-foreground">
-              ${monthlyTotal}
-              <span className="text-sm font-medium text-muted-foreground">/mo</span>
-            </span>
-          </div>
-          <div className="flex items-center gap-2 rounded-2xl bg-muted px-3 py-2.5 text-xs text-muted-foreground">
-            <Truck className="h-4 w-4 shrink-0 text-primary" />
-            Free pickup & delivery on campus
-          </div>
-        </CardContent>
-      </Card>
-      <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
-        <ShieldCheck className="h-4 w-4 shrink-0" />
-        {protectionPlan
-          ? `Protection Plan · up to ${formatProtectionLimit(PLUS_LIMIT)}`
-          : protectionCopy.bookingSidebar}
-      </div>
-    </aside>
-  )
-}
-
-function MobilePriceBar({
-  selection,
-  protectionPlan,
-}: {
-  selection: SelectionMap
-  protectionPlan: boolean
-}) {
-  const { total } = computeSelectionTotals(selection)
-  const monthlyTotal = monthlyTotalWithProtection(total, protectionPlan)
-
-  return (
-    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur-md lg:hidden">
-      <div className="flex items-center justify-between px-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-            Monthly total
-          </p>
-          <p className="text-xl font-extrabold leading-tight text-foreground">
-            ${monthlyTotal}
-            <span className="text-sm font-medium text-muted-foreground">/mo</span>
-          </p>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          {formatSelectionCounts(selection)}
-        </p>
-      </div>
-    </div>
-  )
 }
 
 function formatDisplayDate(iso: string) {
@@ -397,22 +180,18 @@ export function BookingWizard({
   const searchParams = useSearchParams()
 
   const defaultDraft = useMemo(() => createDefaultDraft(), [])
-  const mode: BookingMode = "pickup"
   const [step, setStep] = useState(defaultDraft.step)
-
-  const [done] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [pendingSubmit, setPendingSubmit] = useState(false)
   const [pendingStep, setPendingStep] = useState<number | null>(null)
-  const [bookingId] = useState<string | null>(null)
   const [draftHydrated, setDraftHydrated] = useState(false)
-
   const [form, setForm] = useState<FormState>(defaultDraft.form)
 
-  const M = BOOKING_MODES[mode]
-  const steps = M.steps.map((label, i) => ({ id: i + 1, label }))
+  const M = BOOKING_MODES.pickup
   const totals = computeSelectionTotals(form.selection)
   const monthlyTotal = monthlyTotalWithProtection(totals.total, form.protectionPlan)
+  const campus = campusFromStorageUniversity(form.university)
+  const campusId = campusIdFromUniversityName(form.university)
 
   const updateSelection = (id: string, qty: number) => {
     setForm((prev) => ({
@@ -421,11 +200,53 @@ export function BookingWizard({
     }))
   }
 
+  const redirectToCheckout = useCallback(
+    async (bookingId: string) => {
+      const checkout = await createCheckoutSession(bookingId)
+      if ("url" in checkout && checkout.url) {
+        setPendingSubmit(false)
+        window.location.href = checkout.url
+        return { ok: true as const }
+      }
+
+      if ("code" in checkout && checkout.code === "auth") {
+        setPendingSubmit(true)
+        openSignIn({
+          forceRedirectUrl: "/book",
+          fallbackRedirectUrl: "/book",
+        })
+        return { ok: true as const }
+      }
+
+      return {
+        ok: false as const,
+        error:
+          ("error" in checkout && checkout.error) ||
+          "Could not start checkout. Please refresh and try again.",
+        retryable: "code" in checkout && checkout.code === "validation",
+      }
+    },
+    [openSignIn]
+  )
+
   const submitBooking = useCallback(async () => {
     setSubmitting(true)
     try {
+      const pending = readPendingCheckout()
+      if (pending && pending.fingerprint === checkoutFingerprint(form)) {
+        const reused = await redirectToCheckout(pending.bookingId)
+        if (reused.ok) return
+        if (!reused.retryable) {
+          setPendingSubmit(false)
+          console.error("[booking] createCheckoutSession failed", reused)
+          toast.error(reused.error)
+          return
+        }
+        clearPendingCheckout()
+      }
+
       const result = await createBooking({
-        mode,
+        mode: "pickup",
         selection: form.selection,
         university: form.university,
         residence: form.residence,
@@ -437,6 +258,9 @@ export function BookingWizard({
         deliveryDate: form.deliveryDate || null,
         notes: null,
         protectionPlan: form.protectionPlan,
+        ownBoxes: form.ownBoxes,
+        boxDeliveryDate: form.boxDeliveryDate || null,
+        boxDeliveryAddress: form.boxDeliveryAddress,
       })
 
       if (!result.success) {
@@ -456,20 +280,13 @@ export function BookingWizard({
         return
       }
 
-      const checkout = await createCheckoutSession(result.bookingId)
-      if ("url" in checkout && checkout.url) {
-        setPendingSubmit(false)
-        sessionStorage.removeItem(BOOKING_DRAFT_KEY)
-        window.location.href = checkout.url
-        return
-      }
+      writePendingCheckout(result.bookingId, checkoutFingerprint(form))
+      const checkout = await redirectToCheckout(result.bookingId)
+      if (checkout.ok) return
 
       setPendingSubmit(false)
       console.error("[booking] createCheckoutSession failed", checkout)
-      toast.error(
-        ("error" in checkout && checkout.error) ||
-          "Could not start checkout. Please refresh and try again."
-      )
+      toast.error(checkout.error)
     } catch (err) {
       setPendingSubmit(false)
       console.error("[booking] submitBooking threw", err)
@@ -477,21 +294,43 @@ export function BookingWizard({
     } finally {
       setSubmitting(false)
     }
-  }, [form, mode, openSignIn])
+  }, [form, openSignIn, redirectToCheckout])
 
   useEffect(() => {
     if (searchParams.get("checkout") === "cancelled") {
       toast.error("Payment cancelled. Your booking is saved — complete checkout when ready.")
-      setStep(3)
+      setStep(LAST_STEP)
     }
   }, [searchParams])
 
   useEffect(() => {
     const stored = readStoredBookingDraft()
-    setStep(stored.step)
-    setForm(stored.form)
+    const trip = tripFromSearchParams(searchParams, loadTrip())
+    const university =
+      campusStorageName(trip.campus) ??
+      (isBookableStorageUniversity(stored.form.university)
+        ? stored.form.university
+        : "")
+    const hasTripCounts = Object.values(trip.counts).some((qty) => qty > 0)
+    setStep(searchParams.get("add") === "items" ? 0 : stored.step)
+    setForm({
+      ...stored.form,
+      university,
+      scheduledDate: trip.date ?? stored.form.scheduledDate,
+      deliveryDate: trip.back ?? stored.form.deliveryDate,
+      selection: hasTripCounts ? { ...defaultSelection, ...trip.counts } : stored.form.selection,
+      ownBoxes: trip.own || stored.form.ownBoxes,
+      boxDeliveryDate: trip.drop ?? stored.form.boxDeliveryDate,
+    })
     setDraftHydrated(true)
-  }, [])
+  }, [searchParams])
+
+  useEffect(() => {
+    if (!draftHydrated || searchParams.get("add") !== "items") return
+    const target = document.getElementById("bk-items")
+    target?.scrollIntoView({ block: "start" })
+    target?.focus()
+  }, [draftHydrated, searchParams])
 
   useEffect(() => {
     if (pendingSubmit && isSignedIn) {
@@ -507,12 +346,12 @@ export function BookingWizard({
   }, [pendingStep, isSignedIn])
 
   useEffect(() => {
-    if (!draftHydrated || done) return
+    if (!draftHydrated) return
     sessionStorage.setItem(
       BOOKING_DRAFT_KEY,
       JSON.stringify({ step, form } satisfies BookingDraft)
     )
-  }, [draftHydrated, step, form, done])
+  }, [draftHydrated, step, form])
 
   useEffect(() => {
     if (!isSignedIn || !user) return
@@ -556,7 +395,7 @@ export function BookingWizard({
     if (step === 0) return totals.count > 0
     if (step === 1)
       return (
-        form.university.trim().length > 0 &&
+        isBookableStorageUniversity(form.university) &&
         form.address.trim().length > 0 &&
         form.fullName.trim().length > 0 &&
         form.phone.trim().length > 0
@@ -566,13 +405,29 @@ export function BookingWizard({
       if (isDateFullyBlocked(form.scheduledDate, bookingBlocks)) return false
       const windowId = parseTimeWindowId(form.timeWindow)
       if (!windowId) return false
-      return !isTimeWindowBlocked(form.scheduledDate, windowId, bookingBlocks)
+      if (isTimeWindowBlocked(form.scheduledDate, windowId, bookingBlocks)) {
+        return false
+      }
+      const boxes = validateBoxDelivery({
+        boxCount: totals.boxCount,
+        ownBoxes: form.ownBoxes,
+        boxDeliveryDate: form.boxDeliveryDate,
+        boxDeliveryAddress: form.boxDeliveryAddress,
+        serviceDate: form.scheduledDate,
+        defaultAddress: [form.address, form.residence].filter(Boolean).join(", "),
+      })
+      return boxes.ok
     }
     return true
-  }, [step, totals.count, form, bookingBlocks])
+  }, [step, totals.count, totals.boxCount, form, bookingBlocks])
+
+  const goto = (next: number) => {
+    setStep(next)
+    window.scrollTo(0, 0)
+  }
 
   const handleNext = () => {
-    if (step < 3) {
+    if (step < LAST_STEP) {
       if (!canContinue) {
         toast.error("Please complete the required fields.")
         return
@@ -587,13 +442,20 @@ export function BookingWizard({
         toast.info("Sign in to review and confirm your booking")
         return
       }
-      setStep(nextStep)
+      goto(nextStep)
+      return
+    }
+    if (!isSignedIn) {
+      setPendingSubmit(true)
+      openSignIn({
+        forceRedirectUrl: "/book",
+        fallbackRedirectUrl: "/book",
+      })
+      toast.info("Sign in to review and confirm your booking")
       return
     }
     void submitBooking()
   }
-
-  const handleBack = () => setStep((s) => Math.max(0, s - 1))
 
   const selectionSummary = Object.entries(form.selection)
     .filter(([, qty]) => qty > 0)
@@ -604,513 +466,426 @@ export function BookingWizard({
     .filter(Boolean)
     .join(" · ")
 
-  if (done) {
-    return (
-      <div className="min-h-screen bg-background">
-        <header className="border-b border-border bg-card/80 backdrop-blur-md">
-          <div className="mx-auto flex h-16 max-w-[1180px] items-center justify-between px-6">
-            <Logo size="lg" />
-            <Link href="/" className="text-sm font-semibold text-muted-foreground hover:text-primary">
-              Exit
-            </Link>
-          </div>
-        </header>
-        <main className="mx-auto max-w-xl px-6 py-12">
-          <Card className="gap-0 border-0 py-0 text-center shadow-brand">
-            <CardContent className="p-10">
-              <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-accent shadow-brand">
-                <Check className="h-10 w-10 text-accent-foreground" strokeWidth={3} />
-              </div>
-              <h2 className="text-3xl font-extrabold tracking-tight text-foreground">
-                {M.confTitle}
-              </h2>
-              <p className="mx-auto mt-3 max-w-md text-[15px] leading-relaxed text-muted-foreground">
-                We&apos;ve saved your booking. {M.confVerb}{" "}
-                <strong className="text-foreground">{form.address}</strong> on{" "}
-                {formatDisplayDate(form.scheduledDate)}.
-              </p>
-              <Card className="mx-auto mt-6 max-w-md gap-0 border-0 py-0 text-left shadow-[inset_0_0_0_1px_var(--color-border)]">
-                <CardContent className="space-y-3.5 p-5">
-                  <div className="flex items-center gap-3">
-                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-purple-soft">
-                      <CalendarDays className="h-5 w-5 text-primary" />
-                    </span>
-                    <div>
-                      <p className="font-bold text-foreground">
-                        {formatDisplayDate(form.scheduledDate)}
-                      </p>
-                      <p className="text-sm text-muted-foreground">{form.timeWindow}</p>
-                    </div>
-                  </div>
-                  <div className="h-px bg-border" />
-                  <div className="flex items-center gap-3">
-                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-purple-soft">
-                      <Box className="h-5 w-5 text-primary" />
-                    </span>
-                    <div>
-                      <p className="font-bold text-foreground">
-                        {formatSelectionCounts(form.selection)} · ${totals.total}/mo
-                      </p>
-                      <p className="text-sm text-muted-foreground">Free pickup & delivery</p>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-              <div className="mt-7 flex flex-wrap justify-center gap-3">
-                <Button
-                  render={<Link href="/dashboard" />}
-                >
-                  Go to My Storage
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-                {bookingId ? (
-                  <p className="w-full text-xs text-muted-foreground">Booking #{bookingId.slice(0, 8)}</p>
-                ) : null}
-              </div>
-            </CardContent>
-          </Card>
-        </main>
-      </div>
-    )
+  const heads: [string, string][] = [
+    [M.s1Title, M.s1Sub],
+    [M.s2Title, M.s2Sub],
+    needsBoxDrop(totals.boxCount, form.ownBoxes)
+      ? [M.dropTitle, M.dropSub]
+      : [M.s3Title, M.s3Sub],
+    ["Review your booking", M.reviewSub],
+  ]
+  const [title, sub] = heads[step] ?? heads[0]
+
+  const ticketLines = BOOKING_CATALOG.flatMap((entry) => {
+    const qty = form.selection[entry.id] ?? 0
+    if (!qty) return []
+    return [{ label: `${qty} × ${entry.name}`, value: `$${entry.price * qty}` }]
+  })
+  if (form.protectionPlan) {
+    ticketLines.push({
+      label: "Protection Plan",
+      value: `$${PLUS_FEE_MONTHLY}`,
+    })
   }
 
+  const whenLines = []
+  if (needsBoxDrop(totals.boxCount, form.ownBoxes) && form.boxDeliveryDate) {
+    whenLines.push({
+      label: "Empty boxes arrive",
+      value: formatTripDate(form.boxDeliveryDate),
+    })
+  }
+  if (form.scheduledDate) {
+    whenLines.push({
+      label: M.whenLabel,
+      value: `${formatTripDate(form.scheduledDate)}, ${form.timeWindow.split(" ")[0]?.toLowerCase() ?? ""}`.trim(),
+    })
+  }
+  if (form.deliveryDate) {
+    whenLines.push({
+      label: "Bring it back",
+      value: formatTripDate(form.deliveryDate),
+    })
+  }
+
+  const ticket = (
+    <BookingTicket
+      title={M.summaryTitle}
+      from={campus?.short ?? "?"}
+      to="2U"
+      place={campus?.name ?? "No university picked yet"}
+      lines={ticketLines}
+      whenLines={whenLines}
+      tally={formatSelectionCounts(form.selection)}
+      total={`$${monthlyTotal}`}
+      totalSuffix="a month"
+      foot="Free pickup and delivery on campus."
+    />
+  )
+
+  const nav = (
+    <>
+      {step > 0 ? (
+        <Button variant="ghost" onClick={() => goto(step - 1)}>
+          <ChevronLeft className="h-4 w-4" />
+          Back
+        </Button>
+      ) : (
+        <span />
+      )}
+      {step < LAST_STEP ? (
+        <Button onClick={handleNext} disabled={!canContinue}>
+          Continue
+          <ArrowRight className="h-4 w-4" />
+        </Button>
+      ) : (
+        <Button variant="secondary" onClick={handleNext} disabled={submitting}>
+          {submitting ? "Redirecting…" : M.payCta}
+        </Button>
+      )}
+    </>
+  )
+
   return (
-    <div className="min-h-screen bg-background">
-      <header className="border-b border-border bg-card/80 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1180px] items-center justify-between px-6">
-          <Logo size="lg" />
-          <Link href="/" className="text-sm font-semibold text-muted-foreground hover:text-primary">
-            Exit
-          </Link>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-[1180px] px-6 py-8 pb-32 lg:pb-20">
-        {step === 0 ? modeToggle : null}
-        <div className="mb-8">
-          <StepIndicator steps={steps} current={step + 1} />
-        </div>
-
-        <div className="grid items-start gap-8 lg:grid-cols-[1fr_320px]">
-          <Card className="gap-0 border-0 py-0 shadow-brand">
-            <CardContent className="p-6 sm:p-8">
-              {step === 0 ? (
-                <div>
-                  <StepHead title={M.s1Title} sub={M.s1Sub} />
-                  <FieldLabel>Boxes</FieldLabel>
-                  <div className="mb-7 space-y-3">
-                    {BOOKING_BOXES.map((box) => {
-                      const n = form.selection[box.id] ?? 0
-                      return (
-                        <div
-                          key={box.id}
-                          className={cn(
-                            "flex items-center gap-4 rounded-3xl bg-card p-4 transition-shadow",
-                            n > 0
-                              ? "shadow-[inset_0_0_0_2px_var(--color-primary)]"
-                              : "shadow-brand"
-                          )}
-                        >
-                          <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-purple-soft">
-                            <Box className="h-5 w-5 text-primary" />
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <p className="font-bold text-foreground">
-                              {box.name}{" "}
-                              <span className="font-semibold text-primary">
-                                · ${box.price}/mo
-                              </span>
-                            </p>
-                            <p className="text-sm text-muted-foreground">
-                              {box.dims}
-                              {box.blurb ? ` — ${box.blurb}` : ""}
-                            </p>
-                          </div>
-                          <Counter value={n} onChange={(v) => updateSelection(box.id, v)} />
-                        </div>
-                      )
-                    })}
-                  </div>
-                  <FieldLabel>Common items</FieldLabel>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {BOOKING_ITEMS.map((item) => {
-                      const n = form.selection[item.id] ?? 0
-                      return (
-                        <div
-                          key={item.id}
-                          className={cn(
-                            "flex flex-col gap-3 rounded-3xl bg-card p-4 transition-shadow sm:flex-row sm:items-center",
-                            n > 0
-                              ? "shadow-[inset_0_0_0_2px_var(--color-primary)]"
-                              : "shadow-brand"
-                          )}
-                        >
-                          <div className="flex flex-1 items-start gap-3">
-                            <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-purple-soft">
-                              <ItemIcon
-                                name={item.icon ?? "box"}
-                                size={20}
-                                className="text-primary"
-                              />
-                            </span>
-                            <div>
-                              <p className="font-bold text-foreground">{item.name}</p>
-                              <p className="text-sm font-semibold text-primary">
-                                ${item.price}/mo
-                              </p>
-                            </div>
-                          </div>
-                          <Counter value={n} onChange={(v) => updateSelection(item.id, v)} />
-                        </div>
-                      )
-                    })}
-                  </div>
-                  <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
-                    <Sparkles className="h-4 w-4 shrink-0 text-primary" />
-                    {M.s1Note}
-                  </p>
-                </div>
-              ) : null}
-
-              {step === 1 ? (
-                <div>
-                  <StepHead title={M.s2Title} sub={M.s2Sub} />
-                  <div className="space-y-4">
-                    <div>
-                      <FieldLabel>University / campus</FieldLabel>
-                      <select
-                        className={FIELD_CLASS}
-                        value={form.university}
-                        onChange={(e) =>
-                          setForm((prev) => ({ ...prev, university: e.target.value }))
-                        }
-                      >
-                        {siteContent.universities.map(({ name, short }) => (
-                          <option key={name} value={name}>
-                            {short}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <FieldLabel>Residence type</FieldLabel>
-                      <select
-                        className={FIELD_CLASS}
-                        value={form.residence}
-                        onChange={(e) =>
-                          setForm((prev) => ({ ...prev, residence: e.target.value }))
-                        }
-                      >
-                        {RESIDENCES.map((r) => (
-                          <option key={r} value={r}>
-                            {r}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <FieldLabel>{M.addrLabel}</FieldLabel>
-                      <Input
-                        className={FIELD_CLASS}
-                        value={form.address}
-                        onChange={(e) =>
-                          setForm((prev) => ({ ...prev, address: e.target.value }))
-                        }
-                        placeholder="e.g. 89 Chestnut St, Room 412"
-                      />
-                    </div>
-                    <div>
-                      <FieldLabel>Full name</FieldLabel>
-                      <Input
-                        className={FIELD_CLASS}
-                        value={form.fullName}
-                        onChange={(e) =>
-                          setForm((prev) => ({ ...prev, fullName: e.target.value }))
-                        }
-                        placeholder="e.g. Alex Chen"
-                        autoComplete="name"
-                      />
-                    </div>
-                    <div>
-                      <FieldLabel>Phone number</FieldLabel>
-                      <Input
-                        className={FIELD_CLASS}
-                        type="tel"
-                        value={form.phone}
-                        onChange={(e) =>
-                          setForm((prev) => ({ ...prev, phone: e.target.value }))
-                        }
-                        placeholder="(416) 555-0148"
-                        autoComplete="tel"
-                      />
-                    </div>
-                  </div>
-                </div>
-              ) : null}
-
-              {step === 2 ? (
-                <div>
-                  <StepHead title={M.s3Title} sub={M.s3Sub} />
-                  <ScheduleCalendar
-                    value={form.scheduledDate}
-                    blocks={bookingBlocks}
-                    onChange={(iso) =>
-                      setForm((prev) => {
-                        const next = { ...prev, scheduledDate: iso }
-                        if (
-                          prev.timeWindow &&
-                          isTimeWindowLabelBlocked(iso, prev.timeWindow, bookingBlocks)
-                        ) {
-                          const firstAvailable = TIME_WINDOWS.find(
-                            (w) => !isTimeWindowBlocked(iso, w.id, bookingBlocks)
-                          )
-                          next.timeWindow = firstAvailable
-                            ? timeWindowLabel(firstAvailable.id)
-                            : ""
-                        }
-                        return next
-                      })
-                    }
-                  />
-                  <div className="mt-5">
-                    <FieldLabel>{M.schedLabel}</FieldLabel>
-                    <div className="flex flex-wrap gap-2.5">
-                      {TIME_WINDOWS.map((window) => {
-                        const label = timeWindowLabel(window.id)
-                        const on = form.timeWindow === label
-                        const blocked =
-                          form.scheduledDate.length > 0 &&
-                          isTimeWindowBlocked(
-                            form.scheduledDate,
-                            window.id,
-                            bookingBlocks
-                          )
-                        return (
-                          <button
-                            key={window.id}
-                            type="button"
-                            disabled={blocked}
-                            onClick={() =>
-                              setForm((prev) => ({ ...prev, timeWindow: label }))
-                            }
-                            className={cn(
-                              "min-w-[7rem] flex-1 rounded-2xl px-5 py-3 text-left transition-shadow",
-                              blocked
-                                ? "cursor-not-allowed opacity-40"
-                                : on
-                                  ? "bg-purple-50 shadow-[inset_0_0_0_2px_var(--color-primary)]"
-                                  : "bg-card shadow-[inset_0_0_0_1.5px_var(--color-border)]"
-                            )}
-                          >
-                            <span
-                              className={cn(
-                                "block text-sm font-bold",
-                                on ? "text-primary" : "text-foreground"
-                              )}
-                            >
-                              {window.label}
-                            </span>
-                            <span className="block text-xs text-muted-foreground">
-                              {window.hours}
-                            </span>
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-                  {M.showPlanned ? (
-                    <div className="mt-5">
-                      <FieldLabel>Planned delivery (optional)</FieldLabel>
-                      <Input
-                        className={FIELD_CLASS}
-                        type="date"
-                        value={form.deliveryDate}
-                        min={form.scheduledDate || new Date().toISOString().slice(0, 10)}
-                        onChange={(e) =>
-                          setForm((prev) => ({ ...prev, deliveryDate: e.target.value }))
-                        }
-                      />
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
-
-              {step === 3 ? (
-                <div>
-                  <StepHead title="Review your booking" sub={M.reviewSub} />
-                  <Card className="gap-0 overflow-hidden border-0 py-0 shadow-brand">
-                    <CardContent className="space-y-5 p-6">
-                      <ReviewRow
-                        icon={Box}
-                        label={M.storeLabel}
-                        value={formatSelectionCounts(form.selection)}
-                        sub={selectionSummary}
-                      />
-                      <ReviewRow
-                        icon={User}
-                        label="Contact"
-                        value={form.fullName}
-                        sub={form.phone}
-                      />
-                      <ReviewRow
-                        icon={GraduationCap}
-                        label={M.whereLabel}
-                        value={form.university}
-                        sub={form.address}
-                      />
-                      <ReviewRow
-                        icon={CalendarDays}
-                        label={M.whenLabel}
-                        value={`${formatDisplayDate(form.scheduledDate)} · ${form.timeWindow}`}
-                      />
-                      {M.showPlanned && form.deliveryDate ? (
-                        <ReviewRow
-                          icon={Truck}
-                          label="Planned delivery"
-                          value={formatDisplayDate(form.deliveryDate)}
-                          sub="Reschedule any time from your dashboard"
-                        />
-                      ) : null}
-                    </CardContent>
-                    <div className="border-t border-border px-6 py-5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setForm((prev) => ({
-                            ...prev,
-                            protectionPlan: !prev.protectionPlan,
-                          }))
-                        }
-                        className={cn(
-                          "w-full rounded-2xl px-4 py-4 text-left transition-shadow",
-                          form.protectionPlan
-                            ? "bg-purple-50 shadow-[inset_0_0_0_2px_var(--color-primary)]"
-                            : "bg-muted shadow-[inset_0_0_0_1.5px_var(--color-border)]"
-                        )}
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <p className="text-sm font-bold text-foreground">
-                              Add Protection Plan
-                            </p>
-                            <p className="mt-1 text-sm text-muted-foreground">
-                              {formatProtectionLimit(PLUS_FEE_MONTHLY)}/mo · cover up to{" "}
-                              {formatProtectionLimit(PLUS_LIMIT)} per booking
-                            </p>
-                            <p className="mt-2 text-xs text-muted-foreground">
-                              Standard Protection ({formatProtectionLimit(STANDARD_LIMIT)}{" "}
-                              included).{" "}
-                              <Link
-                                href="/terms#protection-plan"
-                                className="font-semibold text-primary underline-offset-4 hover:underline"
-                              >
-                                View terms
-                              </Link>
-                            </p>
-                          </div>
-                          <span
-                            className={cn(
-                              "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
-                              form.protectionPlan
-                                ? "border-primary bg-primary text-primary-foreground"
-                                : "border-border bg-card"
-                            )}
-                            aria-hidden
-                          >
-                            {form.protectionPlan ? (
-                              <Check className="h-3.5 w-3.5" />
-                            ) : null}
-                          </span>
-                        </div>
-                      </button>
-                    </div>
-                    <div className="flex items-center justify-between bg-muted px-6 py-4">
-                      <div>
-                        <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-                          Monthly total
-                        </p>
-                        <p className="text-2xl font-extrabold text-foreground">
-                          ${monthlyTotal}
-                          <span className="text-sm font-normal text-muted-foreground">/mo</span>
-                        </p>
-                      </div>
-                      <Badge variant="secondary" className="font-bold">
-                        $0 hidden fees
-                      </Badge>
-                    </div>
-                  </Card>
-                </div>
-              ) : null}
-
-              <div className="mt-7 flex items-center justify-between border-t border-border pt-6">
-                {step > 0 ? (
-                  <Button
-                    variant="ghost"
-                    onClick={handleBack}
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                    Back
-                  </Button>
-                ) : (
-                  <span />
-                )}
-                {step < 3 ? (
-                  <Button
-                    onClick={handleNext}
-                    disabled={!canContinue}
-                  >
-                    Continue
-                    <ArrowRight className="h-4 w-4" />
-                  </Button>
-                ) : (
-                  <Button
-                    variant="secondary"
-                    onClick={handleNext}
-                    disabled={submitting}
-                  >
-                    <Check className="h-4 w-4" />
-                    {submitting ? "Redirecting…" : M.payCta}
-                  </Button>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-
-          <OrderSummary
+    <BookingShell
+      title={title}
+      sub={sub}
+      steps={M.steps}
+      step={step}
+      onGoto={goto}
+      ticket={ticket}
+      nav={nav}
+    >
+      {step === 0 ? (
+        <div>
+          {modeToggle}
+          <ItemSelectionGrid
             selection={form.selection}
-            protectionPlan={form.protectionPlan}
+            onChange={updateSelection}
           />
         </div>
-      </main>
+      ) : null}
 
-      <MobilePriceBar selection={form.selection} protectionPlan={form.protectionPlan} />
-    </div>
-  )
-}
+      {step === 1 ? (
+        <div className="form">
+          <div className="field full">
+            <label htmlFor="bk-campus">University</label>
+            <CampusPicker
+              id="bk-campus"
+              value={campusId}
+              onChange={(id) =>
+                setForm((prev) => ({
+                  ...prev,
+                  university: campusStorageName(id) ?? prev.university,
+                }))
+              }
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="bk-res">Residence type</label>
+            <span className="sel">
+              <select
+                id="bk-res"
+                value={form.residence}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, residence: e.target.value }))
+                }
+              >
+                {RESIDENCES.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={18} color="var(--text-muted)" />
+            </span>
+          </div>
+          <div className="field">
+            <label htmlFor="bk-tel">Phone number</label>
+            <input
+              id="bk-tel"
+              type="tel"
+              autoComplete="tel"
+              placeholder="(709) 555-0148"
+              value={form.phone}
+              onChange={(e) =>
+                setForm((prev) => ({ ...prev, phone: e.target.value }))
+              }
+            />
+          </div>
+          <div className="field full">
+            <label htmlFor="bk-name">Full name</label>
+            <input
+              id="bk-name"
+              autoComplete="name"
+              placeholder="Alex Chen"
+              value={form.fullName}
+              onChange={(e) =>
+                setForm((prev) => ({ ...prev, fullName: e.target.value }))
+              }
+            />
+          </div>
+          <div className="field full">
+            <label htmlFor="bk-addr">{M.addrLabel}</label>
+            <input
+              id="bk-addr"
+              autoComplete="street-address"
+              placeholder="Room 412, 89 College St"
+              value={form.address}
+              onChange={(e) =>
+                setForm((prev) => ({ ...prev, address: e.target.value }))
+              }
+            />
+          </div>
+        </div>
+      ) : null}
 
-function ReviewRow({
-  icon: Icon,
-  label,
-  value,
-  sub,
-}: {
-  icon: typeof Box
-  label: string
-  value: string
-  sub?: string
-}) {
-  return (
-    <div className="flex items-start gap-3">
-      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-purple-soft">
-        <Icon className="h-4 w-4 text-primary" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
-          {label}
-        </p>
-        <p className="mt-0.5 text-sm font-bold text-foreground">{value}</p>
-        {sub ? <p className="text-sm text-muted-foreground">{sub}</p> : null}
-      </div>
-    </div>
+      {step === 2 ? (
+        <div>
+          {totals.boxCount > 0 ? (
+            <BoxSchedule
+              boxCount={totals.boxCount}
+              ownBoxes={form.ownBoxes}
+              dropDate={form.boxDeliveryDate}
+              serviceDate={form.scheduledDate}
+              serviceLabel={M.serviceDay}
+              sameAddressLabel={M.sameAddress}
+              sameAddress={[form.address, form.residence].filter(Boolean).join(", ")}
+              customAddress={form.boxDeliveryAddress}
+              handBack={M.handBack}
+              onOwnBoxes={(own) =>
+                setForm((prev) => ({
+                  ...prev,
+                  ownBoxes: own,
+                  boxDeliveryDate: own ? "" : prev.boxDeliveryDate,
+                  boxDeliveryAddress: own ? null : prev.boxDeliveryAddress,
+                }))
+              }
+              onDropDate={(iso) =>
+                setForm((prev) => ({ ...prev, boxDeliveryDate: iso }))
+              }
+              onServiceDate={(iso) =>
+                setForm((prev) => {
+                  const next = { ...prev, scheduledDate: iso }
+                  if (
+                    iso &&
+                    prev.timeWindow &&
+                    isTimeWindowLabelBlocked(iso, prev.timeWindow, bookingBlocks)
+                  ) {
+                    const firstAvailable = TIME_WINDOWS.find(
+                      (w) => !isTimeWindowBlocked(iso, w.id, bookingBlocks)
+                    )
+                    next.timeWindow = firstAvailable
+                      ? timeWindowLabel(firstAvailable.id)
+                      : ""
+                  }
+                  return next
+                })
+              }
+              onCustomAddress={(value) =>
+                setForm((prev) => ({ ...prev, boxDeliveryAddress: value }))
+              }
+              isServiceDateDisabled={(iso) =>
+                isDateFullyBlocked(iso, bookingBlocks)
+              }
+            />
+          ) : (
+            <div className="bk-cal">
+              <StoreCalendar
+                value={form.scheduledDate || null}
+                onPick={(iso) =>
+                  setForm((prev) => {
+                    const next = { ...prev, scheduledDate: iso }
+                    if (
+                      prev.timeWindow &&
+                      isTimeWindowLabelBlocked(iso, prev.timeWindow, bookingBlocks)
+                    ) {
+                      const firstAvailable = TIME_WINDOWS.find(
+                        (w) => !isTimeWindowBlocked(iso, w.id, bookingBlocks)
+                      )
+                      next.timeWindow = firstAvailable
+                        ? timeWindowLabel(firstAvailable.id)
+                        : ""
+                    }
+                    return next
+                  })
+                }
+                isDisabled={(iso) => isDateFullyBlocked(iso, bookingBlocks)}
+              />
+            </div>
+          )}
+          <h2>{M.schedLabel}</h2>
+          <div className="opts">
+            {TIME_WINDOWS.map((window) => {
+              const label = timeWindowLabel(window.id)
+              const blocked =
+                form.scheduledDate.length > 0 &&
+                isTimeWindowBlocked(form.scheduledDate, window.id, bookingBlocks)
+              return (
+                <button
+                  key={window.id}
+                  type="button"
+                  aria-pressed={form.timeWindow === label}
+                  disabled={blocked}
+                  onClick={() =>
+                    setForm((prev) => ({ ...prev, timeWindow: label }))
+                  }
+                >
+                  {window.label}
+                  <small>{window.hours}</small>
+                </button>
+              )
+            })}
+          </div>
+          {M.showPlanned ? (
+            <div className="form" style={{ marginTop: 24 }}>
+              <div className="field full">
+                <label htmlFor="bk-back">Planned delivery (optional)</label>
+                <input
+                  id="bk-back"
+                  type="date"
+                  value={form.deliveryDate}
+                  min={form.scheduledDate || undefined}
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, deliveryDate: e.target.value }))
+                  }
+                />
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {step === 3 ? (
+        <div>
+          <dl className="review">
+            <div>
+              <dt>{M.storeLabel}</dt>
+              <dd>
+                {formatSelectionCounts(form.selection)}
+                <small>{selectionSummary}</small>
+              </dd>
+              <button type="button" className="linkish" onClick={() => goto(0)}>
+                Edit
+              </button>
+            </div>
+            <div>
+              <dt>Contact</dt>
+              <dd>
+                {form.fullName}
+                <small>{form.phone}</small>
+              </dd>
+              <button type="button" className="linkish" onClick={() => goto(1)}>
+                Edit
+              </button>
+            </div>
+            <div>
+              <dt>{M.whereLabel}</dt>
+              <dd>
+                {form.university}
+                <small>
+                  {[form.address, form.residence].filter(Boolean).join(", ")}
+                </small>
+              </dd>
+              <button type="button" className="linkish" onClick={() => goto(1)}>
+                Edit
+              </button>
+            </div>
+            {needsBoxDrop(totals.boxCount, form.ownBoxes) ? (
+              <div>
+                <dt>Empty boxes</dt>
+                <dd>
+                  {formatDisplayDate(form.boxDeliveryDate)}
+                  <small>
+                    {totals.boxCount} large {totals.boxCount === 1 ? "box" : "boxes"} and
+                    tape, free, to{" "}
+                    {form.boxDeliveryAddress?.trim() ||
+                      [form.address, form.residence].filter(Boolean).join(", ")}
+                  </small>
+                </dd>
+                <button type="button" className="linkish" onClick={() => goto(2)}>
+                  Edit
+                </button>
+              </div>
+            ) : totals.boxCount > 0 ? (
+              <div>
+                <dt>Empty boxes</dt>
+                <dd>
+                  Using your own
+                  <small>No box delivery</small>
+                </dd>
+                <button type="button" className="linkish" onClick={() => goto(2)}>
+                  Edit
+                </button>
+              </div>
+            ) : null}
+            <div>
+              <dt>{M.whenLabel}</dt>
+              <dd>
+                {formatDisplayDate(form.scheduledDate)}
+                <small>{form.timeWindow}</small>
+              </dd>
+              <button type="button" className="linkish" onClick={() => goto(2)}>
+                Edit
+              </button>
+            </div>
+            {M.showPlanned ? (
+              <div>
+                <dt>Planned delivery</dt>
+                <dd>
+                  {form.deliveryDate
+                    ? formatDisplayDate(form.deliveryDate)
+                    : "Whenever you're ready"}
+                  <small>Reschedule any time from your dashboard</small>
+                </dd>
+                <button type="button" className="linkish" onClick={() => goto(2)}>
+                  Edit
+                </button>
+              </div>
+            ) : null}
+          </dl>
+          <div className="bk-protect">
+            <button
+              type="button"
+              aria-pressed={form.protectionPlan}
+              onClick={() =>
+                setForm((prev) => ({
+                  ...prev,
+                  protectionPlan: !prev.protectionPlan,
+                }))
+              }
+            >
+              <span className="bk-protect-plus" aria-hidden="true">
+                <Plus size={18} strokeWidth={2.6} />
+              </span>
+              <span className="bk-protect-copy">
+                <b>Add Protection Plan</b>
+                <small>
+                  {formatProtectionLimit(PLUS_FEE_MONTHLY)}/mo · cover up to{" "}
+                  {formatProtectionLimit(PLUS_LIMIT)} per booking
+                </small>
+                <small>
+                  Standard Protection ({formatProtectionLimit(STANDARD_LIMIT)}{" "}
+                  included).{" "}
+                  <Link
+                    href="/terms#protection-plan"
+                    className="font-semibold text-primary underline-offset-4 hover:underline"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    View terms
+                  </Link>
+                </small>
+              </span>
+              <span
+                className="bk-protect-check"
+                aria-hidden="true"
+              >
+                {form.protectionPlan ? <Check size={14} strokeWidth={3} /> : null}
+              </span>
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </BookingShell>
   )
 }

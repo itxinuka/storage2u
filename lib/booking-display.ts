@@ -81,6 +81,10 @@ function toDisplayBooking(
     id: booking.id,
     title: university,
     pickupDate: formatPickupDate(booking.pickup_date),
+    boxDeliveryDate:
+      !booking.own_boxes && booking.box_delivery_date
+        ? formatPickupDate(booking.box_delivery_date)
+        : null,
     address: booking.pickup_address,
     city: booking.residence ?? "",
     university,

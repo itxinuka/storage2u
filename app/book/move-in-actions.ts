@@ -4,8 +4,10 @@ import { auth, currentUser } from "@clerk/nextjs/server"
 import { headers } from "next/headers"
 
 import {
+  bookingSelectionError,
   computeSelectionTotals,
   formatSelectionCounts,
+  unknownBookableSelectionIds,
   type SelectionMap,
 } from "@/lib/booking-catalog"
 import type { Json } from "@/lib/database.types"
@@ -35,10 +37,14 @@ import {
   BOOKING_PAUSED_MESSAGE,
   isBookingPaused,
 } from "@/lib/booking-pause"
+import {
+  FULLY_BOOKED_MESSAGE,
+  isBookableMoveInUniversityId,
+} from "@/lib/campuses"
 import { createOneTimeCheckout, getOrCreateCustomer, retrieveCheckoutSession } from "@/lib/stripe"
 import { finalizeMoveInPayment } from "@/lib/stripe-move-in-booking"
+import { preservedProfileEmail } from "@/lib/account-profile"
 import { createServiceRoleClient } from "@/lib/supabase/service"
-
 export type MoveInQuoteInput = {
   universityId: string
   campusId: string
@@ -94,7 +100,11 @@ export type MoveInQuoteRequestInput = MoveInQuoteInput & {
 
 export type MoveInCheckoutResult =
   | { url: string }
-  | { success: false; error: string; code?: "auth" | "validation" | "stripe" | "address" }
+  | {
+      success: false
+      error: string
+      code?: "auth" | "validation" | "stripe" | "address" | "price_changed"
+    }
 
 async function getOrigin(): Promise<string> {
   const headerList = await headers()
@@ -201,6 +211,10 @@ async function revalidateMoveInQuote(
     return { error: "Invalid university or campus." }
   }
 
+  if (!isBookableMoveInUniversityId(input.universityId)) {
+    return { error: FULLY_BOOKED_MESSAGE }
+  }
+
   const addressError = validateHomeAddress(input.homeAddress)
   if (addressError) {
     return { error: addressError }
@@ -208,6 +222,11 @@ async function revalidateMoveInQuote(
 
   if (!input.moveInDate) {
     return { error: "Move-in date is required." }
+  }
+
+  const selectionError = bookingSelectionError(input.selection)
+  if (selectionError) {
+    return { error: selectionError }
   }
 
   const { count, boxCount, itemCount } = computeSelectionTotals(input.selection)
@@ -290,6 +309,9 @@ export async function calculateMoveInQuote(
       total_cents: price.total * 100,
       move_in_date: input.moveInDate,
       items: selectionToJson(input.selection),
+      own_boxes: true,
+      box_delivery_date: null,
+      box_delivery_address: null,
       contact_name: input.contactName?.trim() || null,
       contact_email: input.contactEmail?.trim() || null,
       contact_phone: input.contactPhone?.trim() || null,
@@ -338,6 +360,10 @@ export async function submitMoveInQuoteRequest(
     return { success: false, error: "Invalid university or campus." }
   }
 
+  if (!isBookableMoveInUniversityId(input.universityId)) {
+    return { success: false, error: FULLY_BOOKED_MESSAGE }
+  }
+
   const addressError = validateHomeAddress(input.homeAddress)
   if (addressError) {
     return { success: false, error: addressError }
@@ -345,6 +371,13 @@ export async function submitMoveInQuoteRequest(
 
   if (!input.name.trim() || !input.email.trim() || !input.phone.trim()) {
     return { success: false, error: "Name, email, and phone are required." }
+  }
+
+  if (unknownBookableSelectionIds(input.selection).length > 0) {
+    return {
+      success: false,
+      error: "One or more selected items are no longer available for new bookings.",
+    }
   }
 
   const { count } = computeSelectionTotals(input.selection)
@@ -458,23 +491,34 @@ export async function createMoveInCheckout(
   }
 
   const expectedTotalCents = price.total * 100
-  if (
+  const priceChanged =
     booking.total_cents !== expectedTotalCents ||
     booking.item_count !== itemCount ||
     Number(booking.item_charge) !== price.itemCharge
+
+  if (
+    !booking.own_boxes ||
+    booking.box_delivery_date ||
+    booking.box_delivery_address
   ) {
     await supabase
       .from("move_in_bookings")
       .update({
-        distance_km: Math.round(validated.distanceKm * 100) / 100,
-        base_fee_cents: price.baseFee * 100,
-        item_count: itemCount,
-        item_charge: price.itemCharge,
-        distance_charge_cents: Math.round(price.distanceCharge * 100),
-        total_cents: expectedTotalCents,
+        own_boxes: true,
+        box_delivery_date: null,
+        box_delivery_address: null,
         updated_at: new Date().toISOString(),
       })
       .eq("id", bookingId)
+      .eq("status", "pending_payment")
+  }
+
+  if (priceChanged) {
+    return {
+      success: false,
+      error: "Your move-in total changed. Review the updated price before paying.",
+      code: "price_changed",
+    }
   }
 
   const user = await currentUser()
@@ -492,12 +536,18 @@ export async function createMoveInCheckout(
     booking.contact_name ||
     null
 
+  const { data: existingProfile } = await supabase
+    .from("profiles")
+    .select("email")
+    .eq("clerk_user_id", userId)
+    .maybeSingle()
+
   const { data: profile } = await supabase
     .from("profiles")
     .upsert(
       {
         clerk_user_id: userId,
-        email,
+        email: preservedProfileEmail(existingProfile?.email, email),
         full_name: fullName,
         phone: booking.contact_phone,
       },

@@ -10,16 +10,16 @@ import Stripe from "stripe"
 
 const CATALOG_IDS = [
   "backpack",
-  "mirror",
   "large_box",
   "carry_on",
-  "duffel",
-  "skis",
-  "fridge",
-  "monitor",
   "check_in",
-  "desk_chair",
+  "fridge",
   "bike",
+  "monitor",
+  "twin_mattress",
+  "full_mattress",
+  "queen_mattress",
+  "king_mattress",
   "protection",
 ]
 

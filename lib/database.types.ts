@@ -264,11 +264,14 @@ export type Database = {
         Row: {
           contact_phone: string | null
           created_at: string
+          box_delivery_address: string | null
+          box_delivery_date: string | null
           delivery_date: string | null
           id: string
           mode: Database["public"]["Enums"]["booking_mode"]
           monthly_total_cents: number
           notes: string | null
+          own_boxes: boolean
           pickup_address: string
           pickup_date: string | null
           profile_id: string
@@ -283,11 +286,14 @@ export type Database = {
         Insert: {
           contact_phone?: string | null
           created_at?: string
+          box_delivery_address?: string | null
+          box_delivery_date?: string | null
           delivery_date?: string | null
           id?: string
           mode?: Database["public"]["Enums"]["booking_mode"]
           monthly_total_cents?: number
           notes?: string | null
+          own_boxes?: boolean
           pickup_address: string
           pickup_date?: string | null
           profile_id: string
@@ -302,11 +308,14 @@ export type Database = {
         Update: {
           contact_phone?: string | null
           created_at?: string
+          box_delivery_address?: string | null
+          box_delivery_date?: string | null
           delivery_date?: string | null
           id?: string
           mode?: Database["public"]["Enums"]["booking_mode"]
           monthly_total_cents?: number
           notes?: string | null
+          own_boxes?: boolean
           pickup_address?: string
           pickup_date?: string | null
           profile_id?: string
@@ -434,6 +443,8 @@ export type Database = {
       move_in_bookings: {
         Row: {
           base_fee_cents: number
+          box_delivery_address: string | null
+          box_delivery_date: string | null
           campus_id: string
           contact_email: string | null
           contact_name: string | null
@@ -447,6 +458,7 @@ export type Database = {
           item_count: number
           items: Json
           move_in_date: string
+          own_boxes: boolean
           profile_id: string | null
           status: Database["public"]["Enums"]["move_in_booking_status"]
           stripe_session_id: string | null
@@ -456,6 +468,8 @@ export type Database = {
         }
         Insert: {
           base_fee_cents: number
+          box_delivery_address?: string | null
+          box_delivery_date?: string | null
           campus_id: string
           contact_email?: string | null
           contact_name?: string | null
@@ -469,6 +483,7 @@ export type Database = {
           item_count?: number
           items?: Json
           move_in_date: string
+          own_boxes?: boolean
           profile_id?: string | null
           status?: Database["public"]["Enums"]["move_in_booking_status"]
           stripe_session_id?: string | null
@@ -478,6 +493,8 @@ export type Database = {
         }
         Update: {
           base_fee_cents?: number
+          box_delivery_address?: string | null
+          box_delivery_date?: string | null
           campus_id?: string
           contact_email?: string | null
           contact_name?: string | null
@@ -491,6 +508,7 @@ export type Database = {
           item_count?: number
           items?: Json
           move_in_date?: string
+          own_boxes?: boolean
           profile_id?: string | null
           status?: Database["public"]["Enums"]["move_in_booking_status"]
           stripe_session_id?: string | null

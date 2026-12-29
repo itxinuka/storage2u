@@ -1,6 +1,3 @@
-import { Badge } from "@/components/ui/badge"
-import { cn } from "@/lib/utils"
-
 export type StorageStatus =
   | "in_storage"
   | "picked_up"
@@ -11,53 +8,58 @@ export type StorageStatus =
   | "cancelled"
   | "out_for_delivery"
 
-const config: Record<
-  StorageStatus,
-  { label: string; className: string }
-> = {
+const config: Record<StorageStatus, { label: string; bg: string; fg: string }> = {
   in_storage: {
-    label: "In storage",
-    className: "border-transparent bg-purple-soft text-primary",
+    label: "In Storage",
+    bg: "var(--purple-100)",
+    fg: "var(--purple-700)",
   },
   picked_up: {
-    label: "Picked up",
-    className: "border-transparent bg-muted text-muted-foreground",
+    label: "Picked Up",
+    bg: "var(--surface-muted)",
+    fg: "var(--text-body)",
   },
   out_for_delivery: {
-    label: "Out for delivery",
-    className: "border-transparent bg-accent text-accent-foreground",
+    label: "Out for Delivery",
+    bg: "var(--purple-100)",
+    fg: "var(--purple-700)",
   },
   delivered: {
     label: "Delivered",
-    className: "border-transparent bg-lime-soft text-accent-foreground",
+    bg: "var(--lime-200)",
+    fg: "var(--lime-ink-strong)",
   },
   pending: {
     label: "Pending",
-    className: "border-transparent bg-amber-100 text-amber-800",
+    bg: "#fff3d6",
+    fg: "#7a4b00",
   },
   pending_payment: {
     label: "Payment pending",
-    className: "border-transparent bg-amber-100 text-amber-800",
+    bg: "#fff3d6",
+    fg: "#7a4b00",
   },
   scheduled: {
     label: "Scheduled",
-    className: "border-transparent bg-purple-soft text-primary",
+    bg: "#fff3d6",
+    fg: "#7a4b00",
   },
   cancelled: {
     label: "Cancelled",
-    className: "border-transparent bg-red-100 text-red-700",
+    bg: "var(--danger-bg)",
+    fg: "var(--danger-fg)",
   },
 }
 
-interface StorageStatusBadgeProps {
-  status: StorageStatus
-}
-
-export function StorageStatusBadge({ status }: StorageStatusBadgeProps) {
-  const { label, className } = config[status] ?? config.pending
+export function StorageStatusBadge({ status }: { status: StorageStatus }) {
+  const cfg = config[status] ?? config.pending
   return (
-    <Badge variant="outline" className={cn("rounded-full font-bold", className)}>
-      {label}
-    </Badge>
+    <span
+      className="st-badge"
+      style={{ background: cfg.bg, color: cfg.fg }}
+    >
+      <i style={{ background: cfg.fg }} />
+      {cfg.label}
+    </span>
   )
 }

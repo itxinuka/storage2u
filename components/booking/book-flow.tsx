@@ -25,13 +25,18 @@ function BookFlowInner({ initialMode = "pickup", bookingBlocks = [] }: BookFlowP
 
   useEffect(() => {
     if (typeof window === "undefined") return
+    const urlMode = searchParams.get("mode")
+    if (urlMode === "delivery" || urlMode === "pickup") {
+      setMode(urlMode)
+      return
+    }
     const stored = sessionStorage.getItem(BOOK_FLOW_MODE_KEY)
     if (stored === "delivery" || stored === "pickup") {
       setMode(stored)
     } else {
       setMode(initialMode)
     }
-  }, [initialMode])
+  }, [initialMode, searchParams])
 
   useEffect(() => {
     sessionStorage.setItem(BOOK_FLOW_MODE_KEY, mode)

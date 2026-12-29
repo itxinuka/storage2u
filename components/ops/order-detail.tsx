@@ -94,6 +94,9 @@ export function OrderDetail({ order, className }: OrderDetailProps) {
     ["Campus", order.universityFull ?? order.university],
     ["Order placed", order.placedDateLabel],
     [`Scheduled ${typeLabel.toLowerCase()}`, order.scheduledDate],
+    ...(order.boxDeliveryDate
+      ? ([["Empty boxes arrive", order.boxDeliveryDate]] as const)
+      : []),
   ] as const
 
   return (

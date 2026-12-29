@@ -8,6 +8,8 @@ function makeBooking(
 ): MoveInBooking {
   return {
     base_fee_cents: 9900,
+    box_delivery_address: null,
+    box_delivery_date: null,
     campus_id: "dalhousie_studley",
     contact_email: "student@example.com",
     contact_name: "Test Student",
@@ -24,6 +26,7 @@ function makeBooking(
     item_charge: 0,
     item_count: 5,
     items: { large_box: 5 },
+    own_boxes: true,
     profile_id: "profile-1",
     stripe_session_id: null,
     total_cents: 9900,

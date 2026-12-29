@@ -102,6 +102,150 @@ export async function sendBookingReopenSignupEmail(
   }
 }
 
+export async function sendStorageBookingConfirmationEmail(input: {
+  email: string
+  name: string
+  address: string
+  pickupDate: string
+  timeWindow: string | null
+  boxDeliveryDate: string | null
+  boxDeliveryAddress: string | null
+}): Promise<boolean> {
+  const resend = getResend()
+  if (!resend) {
+    console.warn("[email] RESEND_API_KEY not set — skipping booking confirmation email.")
+    return false
+  }
+
+  const from = process.env.RESEND_FROM_EMAIL ?? "Storage2U <hello@storage2u.ca>"
+  const boxBlock = input.boxDeliveryDate
+    ? `<p><strong>Empty boxes arrive:</strong> ${escapeHtml(input.boxDeliveryDate)}${
+        input.boxDeliveryAddress
+          ? ` at ${escapeHtml(input.boxDeliveryAddress)}`
+          : ""
+      }</p>`
+    : ""
+
+  try {
+    await resend.emails.send({
+      from,
+      to: input.email,
+      subject: "Your Storage2U pickup is booked",
+      html: `
+        <p>Hi ${escapeHtml(input.name || "there")},</p>
+        <p>Your pickup is booked.</p>
+        ${boxBlock}
+        <p><strong>Pickup:</strong> ${escapeHtml(input.pickupDate)}${
+          input.timeWindow ? ` · ${escapeHtml(input.timeWindow)}` : ""
+        }</p>
+        <p><strong>Address:</strong> ${escapeHtml(input.address)}</p>
+        <p>— Storage2U</p>
+      `,
+    })
+    return true
+  } catch (err) {
+    console.error(
+      "[email] booking confirmation failed:",
+      err instanceof Error ? err.message : err
+    )
+    return false
+  }
+}
+
+export async function sendMoveInBookingConfirmationEmail(input: {
+  email: string
+  name: string
+  homeAddress: string
+  campusName: string
+  moveInDate: string
+  boxDeliveryDate: string | null
+  boxDeliveryAddress: string | null
+}): Promise<boolean> {
+  const resend = getResend()
+  if (!resend) {
+    console.warn("[email] RESEND_API_KEY not set — skipping move-in confirmation email.")
+    return false
+  }
+
+  const from = process.env.RESEND_FROM_EMAIL ?? "Storage2U <hello@storage2u.ca>"
+  const boxBlock = input.boxDeliveryDate
+    ? `<p><strong>Empty boxes arrive:</strong> ${escapeHtml(input.boxDeliveryDate)}${
+        input.boxDeliveryAddress
+          ? ` at ${escapeHtml(input.boxDeliveryAddress)}`
+          : ` at ${escapeHtml(input.homeAddress)}`
+      }</p>`
+    : ""
+
+  try {
+    await resend.emails.send({
+      from,
+      to: input.email,
+      subject: "Your Storage2U move-in is booked",
+      html: `
+        <p>Hi ${escapeHtml(input.name || "there")},</p>
+        <p>Your move-in is booked.</p>
+        ${boxBlock}
+        <p><strong>Collect from:</strong> ${escapeHtml(input.homeAddress)}</p>
+        <p><strong>Deliver to:</strong> ${escapeHtml(input.campusName)}</p>
+        <p><strong>Move-in day:</strong> ${escapeHtml(input.moveInDate)}</p>
+        <p>— Storage2U</p>
+      `,
+    })
+    return true
+  } catch (err) {
+    console.error(
+      "[email] move-in confirmation failed:",
+      err instanceof Error ? err.message : err
+    )
+    return false
+  }
+}
+
+export async function sendContactMessageEmail(input: {
+  firstName: string
+  lastName: string
+  email: string
+  campusName: string
+  message: string
+}): Promise<boolean> {
+  const resend = getResend()
+  if (!resend) {
+    console.warn("[email] RESEND_API_KEY not set — skipping contact email.")
+    return false
+  }
+
+  const from = process.env.RESEND_FROM_EMAIL ?? "Storage2U <hello@storage2u.ca>"
+  const name = [input.firstName, input.lastName].filter(Boolean).join(" ") || "Someone"
+
+  try {
+    await resend.emails.send({
+      from,
+      to: NOTIFY_EMAIL,
+      replyTo: input.email,
+      subject: `Contact form — ${name}`,
+      html: `
+        <h2>New contact message</h2>
+        <p><strong>Name:</strong> ${escapeHtml(name)}</p>
+        <p><strong>Email:</strong> ${escapeHtml(input.email)}</p>
+        ${
+          input.campusName
+            ? `<p><strong>University:</strong> ${escapeHtml(input.campusName)}</p>`
+            : ""
+        }
+        <p><strong>Message:</strong></p>
+        <p>${escapeHtml(input.message).replace(/\n/g, "<br>")}</p>
+      `,
+    })
+    return true
+  } catch (err) {
+    console.error(
+      "[email] contact message failed:",
+      err instanceof Error ? err.message : err
+    )
+    return false
+  }
+}
+
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")

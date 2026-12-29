@@ -13,7 +13,7 @@ export default function DashboardLoading() {
             <Skeleton className="h-3 w-16" />
           </div>
         </div>
-        {Array.from({ length: 4 }).map((_, i) => (
+        {Array.from({ length: 5 }).map((_, i) => (
           <Skeleton key={i} className="h-10 w-full rounded-full" />
         ))}
       </aside>

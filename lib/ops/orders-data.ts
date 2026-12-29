@@ -21,6 +21,8 @@ type BookingRow = {
   created_at: string
   pickup_date: string | null
   delivery_date: string | null
+  own_boxes: boolean
+  box_delivery_date: string | null
   university: string | null
   mode: Database["public"]["Enums"]["booking_mode"]
   status: BookingStatus
@@ -282,6 +284,8 @@ export async function getOrdersPageData(): Promise<OrdersPageData> {
         created_at,
         pickup_date,
         delivery_date,
+        own_boxes,
+        box_delivery_date,
         university,
         mode,
         status,
@@ -382,6 +386,10 @@ export async function getOrdersPageData(): Promise<OrdersPageData> {
         boxCount: countBoxes(row.booking_items),
         itemCount: countItems(row.booking_items),
         scheduledDate: resolveScheduledDate(row, openDelivery, type),
+        boxDeliveryDate:
+          !row.own_boxes && row.box_delivery_date
+            ? formatOrderDate(row.box_delivery_date)
+            : null,
         monthlyTotalCents,
         monthlyDisplay: formatMonthly(monthlyTotalCents),
         createdAt: row.created_at,

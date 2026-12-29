@@ -76,6 +76,13 @@ function TypeBadge({ type }: { type: ScheduleStop["type"] }) {
       </Badge>
     )
   }
+  if (type === "box") {
+    return (
+      <Badge className="rounded-full border-transparent bg-purple-soft font-bold text-primary">
+        Empty boxes
+      </Badge>
+    )
+  }
   return (
     <Badge className="rounded-full border-transparent bg-lime-soft font-bold text-accent-foreground">
       Delivery
@@ -448,6 +455,7 @@ export function ScheduleView({
             options={[
               ["all", "All"],
               ["pickup", "Pickups"],
+              ["box", "Empty boxes"],
               ["delivery", "Deliveries"],
             ]}
           />

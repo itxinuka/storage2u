@@ -4,7 +4,38 @@ import {
   getUniversityById,
 } from "@/lib/move-in-campuses"
 import { createServiceRoleClient } from "@/lib/supabase/service"
+import type { Database } from "@/lib/database.types"
 import type { HomeAddress } from "@/lib/mapbox"
+
+type MoveInBookingRow = {
+  id: string
+  university_id: string
+  campus_id: string
+  home_address: HomeAddress
+  distance_km: number
+  move_in_date: string
+  own_boxes: boolean
+  box_delivery_date: string | null
+  total_cents: number
+  status: Database["public"]["Enums"]["move_in_booking_status"]
+  created_at: string
+  contact_name: string | null
+  contact_email: string | null
+  profiles: { full_name: string | null; email: string | null } | null
+}
+
+type MoveInQuoteRequestRow = {
+  id: string
+  name: string
+  email: string
+  phone: string
+  university_id: string
+  campus_id: string
+  home_address: HomeAddress
+  distance_km: number | null
+  move_in_date: string
+  created_at: string
+}
 
 export default async function AdminMoveInPage() {
   const supabase = createServiceRoleClient()
@@ -20,6 +51,8 @@ export default async function AdminMoveInPage() {
         home_address,
         distance_km,
         move_in_date,
+        own_boxes,
+        box_delivery_date,
         total_cents,
         status,
         created_at,
@@ -36,9 +69,9 @@ export default async function AdminMoveInPage() {
   ])
 
   const formattedBookings =
-    bookings?.map((b) => {
-      const profile = b.profiles as { full_name: string | null; email: string | null } | null
-      const home = b.home_address as HomeAddress
+    ((bookings as MoveInBookingRow[] | null) ?? []).map((b) => {
+      const profile = b.profiles
+      const home = b.home_address
       const university = getUniversityById(b.university_id)
       const campus = getCampusById(b.campus_id)
       return {
@@ -50,15 +83,17 @@ export default async function AdminMoveInPage() {
         address: `${home.street}, ${home.city}, ${home.province} ${home.postalCode}`,
         distanceKm: Number(b.distance_km),
         moveInDate: b.move_in_date,
+        boxDeliveryDate:
+          !b.own_boxes && b.box_delivery_date ? b.box_delivery_date : null,
         totalCents: b.total_cents,
         status: b.status,
         createdAt: b.created_at,
       }
-    }) ?? []
+    })
 
   const formattedQuotes =
-    quoteRequests?.map((q) => {
-      const home = q.home_address as HomeAddress
+    ((quoteRequests as MoveInQuoteRequestRow[] | null) ?? []).map((q) => {
+      const home = q.home_address
       const university = getUniversityById(q.university_id)
       const campus = getCampusById(q.campus_id)
       return {
@@ -73,7 +108,7 @@ export default async function AdminMoveInPage() {
         moveInDate: q.move_in_date,
         createdAt: q.created_at,
       }
-    }) ?? []
+    })
 
   return (
     <MoveInAdminPanel

@@ -9,11 +9,16 @@ import { getStripe } from "@/lib/stripe"
  *   2. Stripe price with lookup_key === catalog id (source of truth)
  *   3. Hardcoded sandbox default (dev convenience only)
  *
+ * Retired items stay resolvable so existing subscriptions and unpaid
+ * bookings can still check out. They are not offered on new bookings.
+ *
  * Optional env vars (overrides):
  * - STRIPE_PRICE_BACKPACK, STRIPE_PRICE_MIRROR, STRIPE_PRICE_LARGE_BOX
  * - STRIPE_PRICE_CARRY_ON, STRIPE_PRICE_DUFFEL, STRIPE_PRICE_SKIS
  * - STRIPE_PRICE_FRIDGE, STRIPE_PRICE_MONITOR, STRIPE_PRICE_CHECK_IN
  * - STRIPE_PRICE_DESK_CHAIR, STRIPE_PRICE_BIKE
+ * - STRIPE_PRICE_TWIN_MATTRESS, STRIPE_PRICE_FULL_MATTRESS
+ * - STRIPE_PRICE_QUEEN_MATTRESS, STRIPE_PRICE_KING_MATTRESS
  * - STRIPE_PRICE_PROTECTION (optional Protection Plan add-on)
  */
 
@@ -31,6 +36,10 @@ export const CATALOG_IDS = [
   "check_in",
   "desk_chair",
   "bike",
+  "twin_mattress",
+  "full_mattress",
+  "queen_mattress",
+  "king_mattress",
 ] as const
 
 export type CatalogId = (typeof CATALOG_IDS)[number]
@@ -47,13 +56,17 @@ const ENV_KEYS: Record<CatalogId, string> = {
   check_in: "STRIPE_PRICE_CHECK_IN",
   desk_chair: "STRIPE_PRICE_DESK_CHAIR",
   bike: "STRIPE_PRICE_BIKE",
+  twin_mattress: "STRIPE_PRICE_TWIN_MATTRESS",
+  full_mattress: "STRIPE_PRICE_FULL_MATTRESS",
+  queen_mattress: "STRIPE_PRICE_QUEEN_MATTRESS",
+  king_mattress: "STRIPE_PRICE_KING_MATTRESS",
 }
 
 /**
- * Test-mode defaults — updated by `scripts/sync-stripe-catalog.mjs`.
+ * Test-mode defaults — updated after new Stripe prices are created.
  * Prefer lookup_key resolution or env overrides in production.
  */
-const DEFAULT_PRICE_IDS: Record<CatalogId, string> = {
+const DEFAULT_PRICE_IDS: Partial<Record<CatalogId, string>> = {
   backpack: "price_1TsXctRt5Yna6OxDxAjUzsA9",
   mirror: "price_1TsXcuRt5Yna6OxDOBrVv1Yt",
   large_box: "price_1TsXcvRt5Yna6OxDHhfjjKd5",
@@ -61,10 +74,14 @@ const DEFAULT_PRICE_IDS: Record<CatalogId, string> = {
   duffel: "price_1TsXcxRt5Yna6OxDEWzJ3sgi",
   skis: "price_1TsXcyRt5Yna6OxDgHH8yXuN",
   fridge: "price_1TsXczRt5Yna6OxDibfzSFx0",
-  monitor: "price_1TsXd0Rt5Yna6OxDozqIWnnV",
+  monitor: "price_1UrAB3Rt5Yna6OxDLZzrhOeD",
   check_in: "price_1TsXd1Rt5Yna6OxDwvWetSAj",
   desk_chair: "price_1TsXd2Rt5Yna6OxDOWDEtwdX",
   bike: "price_1TsXd3Rt5Yna6OxDzT5iocRU",
+  twin_mattress: "price_1UrAB4Rt5Yna6OxDIDrlPjIU",
+  full_mattress: "price_1UrAB5Rt5Yna6OxDELAiozyw",
+  queen_mattress: "price_1UrAB6Rt5Yna6OxDRInJhuv2",
+  king_mattress: "price_1UrAB7Rt5Yna6OxDwp752KSc",
 }
 
 /** Cache of catalog id -> resolved Stripe price id for the process lifetime. */
