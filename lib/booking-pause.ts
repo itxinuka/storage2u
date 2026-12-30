@@ -1,12 +1,7 @@
-/**
- * Booking stays paused unless BOOKING_PAUSED is set to false.
- * Flip the default to false when booking reopens for everyone.
- */
+/** Booking is open unless BOOKING_PAUSED is set to true (redeploy to apply). */
 function readBookingPaused(): boolean {
   const value = process.env.BOOKING_PAUSED?.trim().toLowerCase()
-  if (value === "false" || value === "0") return false
-  if (value === "true" || value === "1") return true
-  return true
+  return value === "true" || value === "1"
 }
 
 export const BOOKING_PAUSED = readBookingPaused()
