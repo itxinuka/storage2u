@@ -25,6 +25,7 @@ import {
   deleteScheduledStop,
   removeStaffFromShift,
   unassignStopFromDriver,
+  updateDeliveryProgress,
 } from "@/app/ops/actions"
 import { ConfirmDialog } from "@/components/ops/confirm-dialog"
 import { CreateOrderModal } from "@/components/ops/create-order-modal"
@@ -257,12 +258,14 @@ export function ScheduleView({
   const [createStaffOpen, setCreateStaffOpen] = useState(false)
   const [deleteStop, setDeleteStop] = useState<ScheduleStop | null>(null)
   const [removeDriver, setRemoveDriver] = useState<ShiftDriver | null>(null)
+  const [deliveredStop, setDeliveredStop] = useState<ScheduleStop | null>(null)
   const [optimisticSchedule, setOptimisticSchedule] = useState<ScheduleStop[] | null>(
     null
   )
   const [pending, startTransition] = useTransition()
 
   const canMutate = !isPastDate
+  const canUpdateDelivery = isToday || isPastDate
   const scheduleTitle = isToday
     ? "Today's schedule"
     : isPastDate
@@ -369,6 +372,24 @@ export function ScheduleView({
           ? ` · ${result.unassignedStops} stop${result.unassignedStops === 1 ? "" : "s"} unassigned`
           : ""
       toast.success(`${driver.name === "—" ? driver.van : driver.name} removed from shift${suffix}`)
+      refresh()
+    })
+  }
+
+  function handleDeliveryProgress(
+    stop: ScheduleStop,
+    progress: "out_for_delivery" | "delivered"
+  ) {
+    startTransition(async () => {
+      const result = await updateDeliveryProgress(stop.id, progress)
+      if (!result.success) {
+        toast.error(result.error ?? "Could not update delivery")
+        return
+      }
+      toast.success(
+        progress === "delivered" ? "Marked as delivered" : "Marked as out for delivery"
+      )
+      setDeliveredStop(null)
       refresh()
     })
   }
@@ -529,6 +550,32 @@ export function ScheduleView({
                         >
                           <ScanLine className="size-3.5" />
                           Start pickup
+                        </Button>
+                      ) : null}
+                      {canUpdateDelivery &&
+                      stop.type === "delivery" &&
+                      stop.status === "scheduled" ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={pending}
+                          onClick={() => handleDeliveryProgress(stop, "out_for_delivery")}
+                        >
+                          <Truck className="size-3.5" />
+                          Out for delivery
+                        </Button>
+                      ) : null}
+                      {canUpdateDelivery &&
+                      stop.type === "delivery" &&
+                      stop.status !== "done" ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={pending}
+                          onClick={() => setDeliveredStop(stop)}
+                        >
+                          <CircleCheck className="size-3.5" />
+                          Delivered
                         </Button>
                       ) : null}
                       {canMutate ? (
@@ -806,6 +853,42 @@ export function ScheduleView({
         defaultDate={selectedDate}
         viewDate={selectedDate}
       />
+
+      <Modal
+        open={!!deliveredStop}
+        onClose={() => setDeliveredStop(null)}
+        title="Mark as delivered?"
+        width={420}
+        footer={
+          <div className="flex gap-2.5">
+            <Button
+              variant="outline"
+              className="flex-1"
+              disabled={pending}
+              onClick={() => setDeliveredStop(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              className="flex-1"
+              disabled={pending}
+              onClick={() => {
+                if (deliveredStop) handleDeliveryProgress(deliveredStop, "delivered")
+              }}
+            >
+              Mark delivered
+            </Button>
+          </div>
+        }
+      >
+        {deliveredStop ? (
+          <p className="text-[14.5px] leading-relaxed text-muted-foreground">
+            Order #{deliveredStop.orderId} for <strong>{deliveredStop.customer}</strong>{" "}
+            will move to the customer&apos;s past bookings. This doesn&apos;t stop their
+            monthly billing.
+          </p>
+        ) : null}
+      </Modal>
 
       <ConfirmDialog
         open={!!deleteStop}

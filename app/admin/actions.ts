@@ -4,6 +4,7 @@ import { auth, currentUser } from "@clerk/nextjs/server"
 import { revalidatePath } from "next/cache"
 
 import type { Database } from "@/lib/database.types"
+import { isDeliveryProgress, setDeliveryProgress } from "@/lib/ops/delivery-status"
 import { createServiceRoleClient } from "@/lib/supabase/service"
 
 type ActionResult = { success: boolean; error?: string }
@@ -18,14 +19,6 @@ const BOOKING_STATUSES = [
   "cancelled",
 ] as const satisfies readonly BookingStatus[]
 
-const DELIVERY_STATUSES = [
-  "pending",
-  "out_for_delivery",
-  "delivered",
-] as const
-
-type DeliveryStatus = (typeof DELIVERY_STATUSES)[number]
-
 async function requireAdmin(): Promise<ActionResult | null> {
   const { userId } = await auth()
   const user = await currentUser()
@@ -39,22 +32,6 @@ async function requireAdmin(): Promise<ActionResult | null> {
 
 function isBookingStatus(status: string): status is BookingStatus {
   return (BOOKING_STATUSES as readonly string[]).includes(status)
-}
-
-function isDeliveryStatus(status: string): status is DeliveryStatus {
-  return (DELIVERY_STATUSES as readonly string[]).includes(status)
-}
-
-type DeliveryRequestDbStatus =
-  Database["public"]["Enums"]["delivery_request_status"]
-
-function toDeliveryRequestDbStatus(
-  status: DeliveryStatus
-): DeliveryRequestDbStatus {
-  if (status === "out_for_delivery") {
-    return "in_transit"
-  }
-  return status
 }
 
 export async function updateBookingStatus(
@@ -98,37 +75,16 @@ export async function updateDeliveryStatus(
     return { success: false, error: "Delivery request ID is required" }
   }
 
-  if (!isDeliveryStatus(status)) {
+  if (!isDeliveryProgress(status)) {
     return { success: false, error: "Invalid delivery status" }
   }
 
-  const supabase = createServiceRoleClient()
-
-  const { data: request, error } = await supabase
-    .from("delivery_requests")
-    .update({ status: toDeliveryRequestDbStatus(status) })
-    .eq("id", deliveryRequestId)
-    .select("booking_id")
-    .maybeSingle()
-
-  if (error || !request) {
-    return { success: false, error: error?.message ?? "Delivery request not found" }
-  }
-
-  // Close the booking too, so the customer sees it under past bookings.
-  if (status === "delivered") {
-    const { error: bookingError } = await supabase
-      .from("bookings")
-      .update({ status: "delivered" })
-      .eq("id", request.booking_id)
-
-    if (bookingError) {
-      return {
-        success: false,
-        error: `Delivery saved, but the booking wasn't updated: ${bookingError.message}`,
-      }
-    }
-  }
+  const result = await setDeliveryProgress(
+    createServiceRoleClient(),
+    deliveryRequestId,
+    status
+  )
+  if (!result.success) return result
 
   revalidatePath("/admin")
   revalidatePath("/ops/schedule")

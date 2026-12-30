@@ -16,6 +16,7 @@ import {
   countsToSelection,
 } from "@/lib/ops/order-pricing"
 import { ensureBookingUnits } from "@/lib/ops/booking-units"
+import { isDeliveryProgress, setDeliveryProgress } from "@/lib/ops/delivery-status"
 import type { OpsOrder } from "@/lib/ops/orders-types"
 import type { ScheduleStop } from "@/lib/ops/dispatch-types"
 import {
@@ -841,6 +842,31 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
       error: error instanceof Error ? error.message : "Could not create order",
     }
   }
+}
+
+// Past dates are allowed so a late delivery can still be closed the next day.
+export async function updateDeliveryProgress(
+  deliveryRequestId: string,
+  progress: string
+): Promise<ActionResult> {
+  const authError = await requireOpsStaff()
+  if (authError) return { success: false, error: authError.error }
+
+  if (!deliveryRequestId || !isDeliveryProgress(progress)) {
+    return { success: false, error: "Invalid delivery update" }
+  }
+
+  const result = await setDeliveryProgress(
+    createServiceRoleClient(),
+    deliveryRequestId,
+    progress
+  )
+  if (!result.success) return result
+
+  revalidatePath("/ops/schedule")
+  revalidatePath("/ops/orders")
+  revalidatePath("/ops/customers")
+  return { success: true }
 }
 
 export async function deleteScheduledStop(
