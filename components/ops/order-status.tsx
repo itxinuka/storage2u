@@ -14,6 +14,10 @@ const config: Record<
     label: "In storage",
     className: "border-transparent bg-purple-soft text-primary",
   },
+  delivery_requested: {
+    label: "Delivery requested",
+    className: "border-transparent bg-amber-100 text-amber-800",
+  },
   out_for_delivery: {
     label: "Out for delivery",
     className: "border-transparent bg-primary text-primary-foreground",

@@ -2,13 +2,13 @@
 
 import Image from "next/image"
 import Link from "next/link"
-import { useState, useTransition } from "react"
-import { toast } from "sonner"
+import { useState } from "react"
 
-import { requestDelivery } from "@/app/dashboard/actions"
+import { DeliveryRequestForm } from "@/components/dashboard/delivery-request-form"
 import { StorageStatusBadge } from "@/components/dashboard/storage-status-badge"
 import type { StorageStatus } from "@/components/dashboard/storage-status-badge"
 import { Button } from "@/components/ui/button"
+import type { BookingBlock } from "@/lib/booking-availability"
 
 export interface ActiveBooking {
   id: string
@@ -22,11 +22,15 @@ export interface ActiveBooking {
   boxesLabel: string
   plan: string
   status: StorageStatus
+  delivery: { dateLabel: string | null; timeWindow: string | null } | null
+  unpaid: boolean
+  canRequestDelivery: boolean
   monthlyCost?: string
 }
 
 interface ActiveStorageProps {
   bookings: ActiveBooking[]
+  bookingBlocks: BookingBlock[]
 }
 
 function cardPhoto(booking: ActiveBooking, out: boolean) {
@@ -39,25 +43,56 @@ function monthlyLine(booking: ActiveBooking) {
   return cost ? `${booking.boxesLabel}, ${cost}` : booking.boxesLabel
 }
 
-function ActiveCard({
+function CardAction({
   booking,
-  requested,
-  pending,
   onRequest,
 }: {
   booking: ActiveBooking
-  requested: boolean
-  pending: boolean
-  onRequest: (id: string) => void
+  onRequest: () => void
 }) {
-  const status: StorageStatus = requested ? "out_for_delivery" : booking.status
-  const isOut = status === "out_for_delivery"
+  if (booking.canRequestDelivery) {
+    return (
+      <Button className="w-full" onClick={onRequest}>
+        {booking.delivery ? "Choose a delivery day" : "Request delivery"}
+      </Button>
+    )
+  }
+
+  if (booking.delivery) {
+    return (
+      <Button
+        variant="outline"
+        className="w-full"
+        render={<Link href="/dashboard/deliveries" />}
+      >
+        {booking.status === "out_for_delivery" ? "Track delivery" : "View delivery"}
+      </Button>
+    )
+  }
+
+  return (
+    <p className="ds-wait">
+      {booking.unpaid
+        ? "You can request a delivery once this booking is paid and picked up."
+        : "You can request a delivery once we've picked up your things."}
+    </p>
+  )
+}
+
+function ActiveCard({
+  booking,
+  onRequest,
+}: {
+  booking: ActiveBooking
+  onRequest: () => void
+}) {
+  const isOut = booking.status === "out_for_delivery"
   const photo = cardPhoto(booking, isOut)
 
   return (
     <article className={`ds-card${isOut ? " out" : ""}`}>
       <div className="ds-pic">
-        <StorageStatusBadge status={status} />
+        <StorageStatusBadge status={booking.status} />
         <Image
           className="photo"
           src={`/design/img/${photo}.webp`}
@@ -81,24 +116,20 @@ function ActiveCard({
           ) : null}
           <dt>Pickup address</dt>
           <dd>{booking.address}</dd>
+          {booking.delivery ? (
+            <>
+              <dt>Delivery</dt>
+              <dd>
+                {booking.delivery.dateLabel
+                  ? [booking.delivery.dateLabel, booking.delivery.timeWindow]
+                      .filter(Boolean)
+                      .join(", ")
+                  : "No day chosen yet"}
+              </dd>
+            </>
+          ) : null}
         </dl>
-        {isOut ? (
-          <Button
-            variant="outline"
-            className="w-full"
-            render={<Link href="/dashboard/deliveries" />}
-          >
-            Track delivery
-          </Button>
-        ) : (
-          <Button
-            className="w-full"
-            disabled={pending}
-            onClick={() => onRequest(booking.id)}
-          >
-            {pending ? "Requesting…" : "Request delivery"}
-          </Button>
-        )}
+        <CardAction booking={booking} onRequest={onRequest} />
       </div>
     </article>
   )
@@ -114,31 +145,9 @@ function EmptyActiveState() {
   )
 }
 
-export function ActiveStorage({ bookings }: ActiveStorageProps) {
-  const [requested, setRequested] = useState<Record<string, boolean>>({})
-  const [pendingId, setPendingId] = useState<string | null>(null)
-  const [, startTransition] = useTransition()
-
-  const handleRequest = (id: string) => {
-    if (pendingId) return
-    setPendingId(id)
-    setRequested((current) => ({ ...current, [id]: true }))
-
-    startTransition(async () => {
-      const result = await requestDelivery(id)
-      if (result.success) {
-        toast.success("Delivery requested — we'll text you when it's close.")
-      } else {
-        setRequested((current) => {
-          const next = { ...current }
-          delete next[id]
-          return next
-        })
-        toast.error(result.error)
-      }
-      setPendingId(null)
-    })
-  }
+export function ActiveStorage({ bookings, bookingBlocks }: ActiveStorageProps) {
+  const [requestId, setRequestId] = useState<string | null>(null)
+  const requesting = bookings.find((booking) => booking.id === requestId)
 
   return (
     <section>
@@ -151,13 +160,20 @@ export function ActiveStorage({ bookings }: ActiveStorageProps) {
             <ActiveCard
               key={booking.id}
               booking={booking}
-              requested={Boolean(requested[booking.id])}
-              pending={pendingId === booking.id}
-              onRequest={handleRequest}
+              onRequest={() => setRequestId(booking.id)}
             />
           ))}
         </div>
       )}
+      {requesting ? (
+        <DeliveryRequestForm
+          key={requesting.id}
+          bookingId={requesting.id}
+          pickupAddress={requesting.address}
+          bookingBlocks={bookingBlocks}
+          onClose={() => setRequestId(null)}
+        />
+      ) : null}
     </section>
   )
 }

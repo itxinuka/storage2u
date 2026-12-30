@@ -36,11 +36,13 @@ export const CUSTOMERS_FILTER_OPTIONS: readonly (readonly [
 const ACTIVE_ORDER_STATUSES: readonly OpsOrderStatus[] = [
   "scheduled",
   "in_storage",
+  "delivery_requested",
   "out_for_delivery",
 ]
 
 const STORED_ORDER_STATUSES: readonly OpsOrderStatus[] = [
   "in_storage",
+  "delivery_requested",
   "out_for_delivery",
 ]
 

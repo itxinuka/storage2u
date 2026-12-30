@@ -1,3 +1,4 @@
+import { parseTimeWindowId } from "@/lib/booking-availability"
 import type {
   DispatchStopStatus,
   SchedulePageData,
@@ -94,12 +95,13 @@ function countBoxes(
     .reduce((sum, item) => sum + item.qty, 0)
 }
 
-function formatScheduleTime(
+export function formatScheduleTime(
   timeWindow: string | null | undefined,
-  override: string | null | undefined
+  override?: string | null
 ): string {
   if (override) return override
   if (!timeWindow) return "—"
+  if (parseTimeWindowId(timeWindow)) return timeWindow
   const first = timeWindow.split(/[–-]/)[0]?.trim()
   return first || timeWindow
 }
@@ -213,9 +215,11 @@ export async function getSchedulePageData(
         id,
         booking_id,
         requested_date,
+        time_window,
         delivery_address,
         status,
         bookings (
+          mode,
           university,
           time_window,
           profiles ( full_name ),
@@ -432,12 +436,16 @@ export async function getSchedulePageData(
     const assignment = deliveryAssignments.get(row.id)
     const driverLabel =
       assignment?.shift_assignments?.vehicles?.label ?? null
+    // On pickup bookings, bookings.time_window is the original pickup window.
+    const deliveryWindow =
+      row.time_window ??
+      (booking?.mode === "delivery" ? booking.time_window : null)
 
     schedule.push({
       id: row.id,
       stopKey: `delivery:${row.id}`,
       orderId: row.booking_id.slice(0, 8).toUpperCase(),
-      time: formatScheduleTime(booking?.time_window, assignment?.scheduled_time),
+      time: formatScheduleTime(deliveryWindow, assignment?.scheduled_time),
       customer: profileName(booking?.profiles ?? null),
       type: "delivery",
       university: shortenUniversity(booking?.university),

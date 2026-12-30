@@ -1,8 +1,11 @@
 import { auth, currentUser } from "@clerk/nextjs/server"
 
 import { DashboardView } from "@/components/dashboard-view"
-import { splitBookingsForDisplay } from "@/lib/booking-display"
+import type { BookingBlock } from "@/lib/booking-availability"
+import { splitBookingsForDisplay, type OpenDelivery } from "@/lib/booking-display"
+import { deliveryToday } from "@/lib/delivery-request"
 import { OPEN_DELIVERY_STATUSES } from "@/lib/delivery-statuses"
+import { getBookingBlocks } from "@/lib/ops/availability-data"
 import type { BookingWithItems } from "@/lib/database.types"
 import {
   ensureLinkedBillingCustomer,
@@ -31,8 +34,9 @@ export default async function DashboardPage() {
   }
 
   let bookings: BookingWithItems[] = []
-  const outForDeliveryIds = new Set<string>()
-  let nextDeliveryDate: string | null = null
+  const openDeliveries = new Map<string, OpenDelivery>()
+  let nextDelivery: { bookingId: string; date: string; inTransit: boolean } | null =
+    null
 
   if (profile) {
     const [{ data: bookingData }, { data: deliveryData }] = await Promise.all([
@@ -43,7 +47,7 @@ export default async function DashboardPage() {
         .order("created_at", { ascending: false }),
       supabase
         .from("delivery_requests")
-        .select("booking_id, requested_date, status")
+        .select("booking_id, requested_date, time_window, status")
         .eq("profile_id", profile.id)
         .in("status", [...OPEN_DELIVERY_STATUSES])
         .order("requested_date", { ascending: true }),
@@ -52,21 +56,40 @@ export default async function DashboardPage() {
     bookings = (bookingData ?? []) as BookingWithItems[]
 
     for (const request of deliveryData ?? []) {
-      outForDeliveryIds.add(request.booking_id)
-      if (!nextDeliveryDate && request.requested_date) {
-        nextDeliveryDate = request.requested_date
+      // Dated requests come first, so keep the earliest one per booking.
+      if (!openDeliveries.has(request.booking_id)) {
+        openDeliveries.set(request.booking_id, {
+          status: request.status,
+          requestedDate: request.requested_date,
+          timeWindow: request.time_window,
+        })
+      }
+      if (!nextDelivery && request.requested_date) {
+        nextDelivery = {
+          bookingId: request.booking_id,
+          date: request.requested_date,
+          inTransit: request.status === "in_transit",
+        }
       }
     }
+  }
+
+  let bookingBlocks: BookingBlock[] = []
+  try {
+    bookingBlocks = await getBookingBlocks(deliveryToday())
+  } catch (error) {
+    // The server action checks availability again before saving.
+    console.error("[dashboard] availability query failed:", error)
   }
 
   const { activeBookings, pastBookings } = splitBookingsForDisplay(
     bookings,
     { university: profile?.university ?? null },
-    outForDeliveryIds
+    openDeliveries
   )
 
   const nextDeliveryBoxes =
-    activeBookings.find((b) => outForDeliveryIds.has(b.id))?.boxes ?? null
+    activeBookings.find((b) => b.id === nextDelivery?.bookingId)?.boxes ?? null
 
   const user = await currentUser()
   const lookupEmail =
@@ -85,8 +108,10 @@ export default async function DashboardPage() {
       pastBookings={pastBookings}
       university={profile?.university ?? null}
       monthlyTotalCents={monthlyTotalCents}
-      nextDeliveryDate={nextDeliveryDate}
+      nextDeliveryDate={nextDelivery?.date ?? null}
       nextDeliveryBoxes={nextDeliveryBoxes}
+      nextDeliveryInTransit={nextDelivery?.inTransit ?? false}
+      bookingBlocks={bookingBlocks}
     />
   )
 }

@@ -1,10 +1,22 @@
 import type { ActiveBooking } from "@/components/dashboard/active-storage"
 import type { PastBooking } from "@/components/dashboard/past-bookings"
 import type { StorageStatus } from "@/components/dashboard/storage-status-badge"
-import type { BookingItem, BookingWithItems } from "@/lib/database.types"
+import type {
+  BookingItem,
+  BookingWithItems,
+  Database,
+} from "@/lib/database.types"
+import { canRequestDelivery, deliveryToday } from "@/lib/delivery-request"
 
 type ProfileDisplay = {
   university: string | null
+}
+
+/** The delivery request currently in progress for a booking. */
+export type OpenDelivery = {
+  status: Database["public"]["Enums"]["delivery_request_status"]
+  requestedDate: string | null
+  timeWindow: string | null
 }
 
 const ACTIVE_STATUSES = new Set<BookingWithItems["status"]>([
@@ -37,8 +49,15 @@ function formatCurrency(cents: number): string {
   return `$${(cents / 100).toFixed(0)}`
 }
 
-function mapStatus(status: BookingWithItems["status"]): StorageStatus {
-  if (status === "pending_payment") return "pending_payment"
+function mapStatus(
+  status: BookingWithItems["status"],
+  delivery: OpenDelivery | null
+): StorageStatus {
+  if (delivery) {
+    return delivery.status === "in_transit"
+      ? "out_for_delivery"
+      : "delivery_requested"
+  }
   return status
 }
 
@@ -68,7 +87,8 @@ function summarizeItems(items: BookingItem[]) {
 function toDisplayBooking(
   booking: BookingWithItems,
   profile: ProfileDisplay,
-  outForDelivery: boolean
+  delivery: OpenDelivery | null,
+  today: string
 ) {
   const university = booking.university ?? profile.university ?? "Your campus"
   const summary = summarizeItems(booking.booking_items ?? [])
@@ -91,7 +111,24 @@ function toDisplayBooking(
     boxes: summary.boxCount + summary.itemCount,
     boxesLabel: summary.boxesLabel,
     plan: summary.plan,
-    status: outForDelivery ? "out_for_delivery" : mapStatus(booking.status),
+    status: mapStatus(booking.status, delivery),
+    delivery: delivery
+      ? {
+          dateLabel: delivery.requestedDate
+            ? formatPickupDate(delivery.requestedDate)
+            : null,
+          timeWindow: delivery.timeWindow,
+        }
+      : null,
+    unpaid: booking.status === "pending_payment",
+    // An open request only accepts new details while it has no date.
+    canRequestDelivery:
+      canRequestDelivery(
+        { status: booking.status, pickupDate: booking.pickup_date },
+        today
+      ) &&
+      (!delivery ||
+        (delivery.status === "pending" && !delivery.requestedDate)),
     monthlyCost,
     monthlyTotalCents: booking.monthly_total_cents,
   }
@@ -100,7 +137,8 @@ function toDisplayBooking(
 export function splitBookingsForDisplay(
   bookings: BookingWithItems[],
   profile: ProfileDisplay,
-  outForDeliveryBookingIds: ReadonlySet<string> = new Set()
+  openDeliveries: ReadonlyMap<string, OpenDelivery> = new Map(),
+  today = deliveryToday()
 ): { activeBookings: ActiveBooking[]; pastBookings: PastBooking[] } {
   const activeBookings: ActiveBooking[] = []
   const pastBookings: PastBooking[] = []
@@ -109,7 +147,8 @@ export function splitBookingsForDisplay(
     const base = toDisplayBooking(
       booking,
       profile,
-      outForDeliveryBookingIds.has(booking.id)
+      openDeliveries.get(booking.id) ?? null,
+      today
     )
 
     if (ACTIVE_STATUSES.has(booking.status)) {
@@ -135,6 +174,7 @@ export type DashboardStatsOptions = {
   /** Earliest upcoming delivery date (YYYY-MM-DD) and the boxes on that booking. */
   nextDeliveryDate?: string | null
   nextDeliveryBoxes?: number | null
+  nextDeliveryInTransit?: boolean
 }
 
 export function computeDashboardStats(
@@ -165,8 +205,11 @@ export function computeDashboardStats(
   let nextDeliverySub: string
   if (options.nextDeliveryDate) {
     const boxes = options.nextDeliveryBoxes ?? 0
-    nextDeliverySub = `${boxes} ${boxes === 1 ? "box" : "boxes"} · out for delivery`
-  } else if (activeBookings.length > 0) {
+    const progress = options.nextDeliveryInTransit ? "out for delivery" : "requested"
+    nextDeliverySub = `${boxes} ${boxes === 1 ? "box" : "boxes"} · ${progress}`
+  } else if (activeBookings.some((b) => b.status === "delivery_requested")) {
+    nextDeliverySub = "requested, no day set yet"
+  } else if (activeBookings.some((b) => b.canRequestDelivery)) {
     nextDeliverySub = "request from active storage"
   } else {
     nextDeliverySub = "no deliveries scheduled"

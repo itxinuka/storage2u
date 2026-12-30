@@ -81,7 +81,10 @@ export async function getDeliveryPageData(profileId: string) {
       address: row.delivery_address,
       university,
       boxesLabel: summary.boxesLabel,
-      timeWindow: booking?.time_window ?? null,
+      // Staff-created deliveries keep their window on the booking.
+      timeWindow:
+        row.time_window ??
+        (booking?.mode === "delivery" ? booking.time_window : null),
       createdAt: row.created_at,
       createdAtLabel: formatShortDate(row.created_at.slice(0, 10)),
       bookingId: row.booking_id,

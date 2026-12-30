@@ -246,6 +246,57 @@ export async function sendContactMessageEmail(input: {
   }
 }
 
+export async function sendDeliveryRequestEmail(input: {
+  bookingRef: string
+  name: string | null
+  email: string | null
+  phone: string | null
+  date: string
+  timeWindow: string
+  address: string
+  itemsSummary: string
+}): Promise<boolean> {
+  const resend = getResend()
+  if (!resend) {
+    console.warn("[email] RESEND_API_KEY not set — skipping delivery request email.")
+    return false
+  }
+
+  const from = process.env.RESEND_FROM_EMAIL ?? "Storage2U <hello@storage2u.ca>"
+  const name = input.name?.trim() || "A customer"
+
+  try {
+    const { error } = await resend.emails.send({
+      from,
+      to: NOTIFY_EMAIL,
+      ...(input.email ? { replyTo: input.email } : {}),
+      subject: `Delivery request — ${name}, ${input.date}`,
+      html: `
+        <h2>New delivery request</h2>
+        <p><strong>Booking:</strong> #${escapeHtml(input.bookingRef)}</p>
+        <p><strong>Name:</strong> ${escapeHtml(name)}</p>
+        <p><strong>Email:</strong> ${escapeHtml(input.email ?? "Not on file")}</p>
+        <p><strong>Phone:</strong> ${escapeHtml(input.phone ?? "Not on file")}</p>
+        <p><strong>Deliver on:</strong> ${escapeHtml(input.date)} · ${escapeHtml(input.timeWindow)}</p>
+        <p><strong>Deliver to:</strong> ${escapeHtml(input.address)}</p>
+        <p><strong>Items:</strong> ${escapeHtml(input.itemsSummary || "None listed")}</p>
+        <p>It's on the ops schedule for that day, ready to assign to a driver.</p>
+      `,
+    })
+    if (error) {
+      console.error("[email] delivery request failed:", error.message)
+      return false
+    }
+    return true
+  } catch (err) {
+    console.error(
+      "[email] delivery request failed:",
+      err instanceof Error ? err.message : err
+    )
+    return false
+  }
+}
+
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")

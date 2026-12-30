@@ -10,6 +10,7 @@ import type { ActiveBooking } from "@/components/dashboard/active-storage"
 import { PastBookings } from "@/components/dashboard/past-bookings"
 import type { PastBooking } from "@/components/dashboard/past-bookings"
 import { Button } from "@/components/ui/button"
+import type { BookingBlock } from "@/lib/booking-availability"
 import { computeDashboardStats } from "@/lib/booking-display"
 import { siteContent } from "@/lib/site-content"
 
@@ -20,6 +21,8 @@ type DashboardViewProps = {
   monthlyTotalCents?: number | null
   nextDeliveryDate?: string | null
   nextDeliveryBoxes?: number | null
+  nextDeliveryInTransit?: boolean
+  bookingBlocks: BookingBlock[]
 }
 
 export function DashboardView({
@@ -28,6 +31,8 @@ export function DashboardView({
   monthlyTotalCents,
   nextDeliveryDate,
   nextDeliveryBoxes,
+  nextDeliveryInTransit,
+  bookingBlocks,
 }: DashboardViewProps) {
   const { user } = useUser()
   const firstName = user?.firstName ?? "there"
@@ -35,6 +40,7 @@ export function DashboardView({
     monthlyTotalCentsOverride: monthlyTotalCents,
     nextDeliveryDate,
     nextDeliveryBoxes,
+    nextDeliveryInTransit,
   })
 
   return (
@@ -80,7 +86,7 @@ export function DashboardView({
           sizes="(max-width: 620px) 100vw, 330px"
         />
       </dl>
-      <ActiveStorage bookings={activeBookings} />
+      <ActiveStorage bookings={activeBookings} bookingBlocks={bookingBlocks} />
       <PastBookings bookings={pastBookings} />
     </>
   )

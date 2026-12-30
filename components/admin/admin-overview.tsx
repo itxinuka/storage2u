@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react"
 import { toast } from "sonner"
 
-import { updateBookingStatus } from "@/app/admin/actions"
+import { updateBookingStatus, updateDeliveryStatus } from "@/app/admin/actions"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -33,7 +33,9 @@ export type OverviewDeliveryRequest = {
   id: string
   customerName: string
   requestedDate: string | null
+  timeWindow: string | null
   deliveryAddress: string
+  inTransit: boolean
 }
 
 export type OverviewReopenSignup = {
@@ -47,14 +49,16 @@ interface AdminOverviewProps {
   pendingDeliveriesCount: number
   inStorageCount: number
   todaysPickups: OverviewPickup[]
-  pendingDeliveryRequests: OverviewDeliveryRequest[]
+  deliveryRequests: OverviewDeliveryRequest[]
   reopenSignups: OverviewReopenSignup[]
   bookingPaused: boolean
 }
 
 function formatDate(date: string | null): string {
   if (!date) return "TBD"
-  return new Date(date).toLocaleDateString("en-US", {
+  // A bare date parses as UTC midnight, which shows as the day before here.
+  const value = date.length === 10 ? `${date}T12:00:00` : date
+  return new Date(value).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -66,12 +70,29 @@ export function AdminOverview({
   pendingDeliveriesCount,
   inStorageCount,
   todaysPickups,
-  pendingDeliveryRequests,
+  deliveryRequests,
   reopenSignups,
   bookingPaused,
 }: AdminOverviewProps) {
   const [isPending, startTransition] = useTransition()
   const [pendingBookingId, setPendingBookingId] = useState<string | null>(null)
+  const [updatingDelivery, startDeliveryTransition] = useTransition()
+
+  function handleAdvanceDelivery(request: OverviewDeliveryRequest) {
+    startDeliveryTransition(async () => {
+      const result = await updateDeliveryStatus(
+        request.id,
+        request.inTransit ? "delivered" : "out_for_delivery"
+      )
+      if (result.success) {
+        toast.success(
+          request.inTransit ? "Marked as delivered" : "Marked as out for delivery"
+        )
+      } else {
+        toast.error(result.error ?? "Failed to update delivery")
+      }
+    })
+  }
 
   function handleMarkPickedUp(bookingId: string) {
     setPendingBookingId(bookingId)
@@ -243,9 +264,9 @@ export function AdminOverview({
       <section className="space-y-4">
         <div className="flex items-center gap-2">
           <h2 className="text-lg font-semibold tracking-tight">
-            Pending delivery requests
+            Delivery requests
           </h2>
-          <Badge variant="outline">{pendingDeliveryRequests.length}</Badge>
+          <Badge variant="outline">{deliveryRequests.length}</Badge>
         </div>
         <div className="rounded-xl border border-border bg-card">
           <Table>
@@ -258,28 +279,38 @@ export function AdminOverview({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {pendingDeliveryRequests.length === 0 ? (
+              {deliveryRequests.length === 0 ? (
                 <TableRow>
                   <TableCell
                     colSpan={4}
                     className="h-24 text-center text-muted-foreground"
                   >
-                    No pending delivery requests.
+                    No open delivery requests.
                   </TableCell>
                 </TableRow>
               ) : (
-                pendingDeliveryRequests.map((request) => (
+                deliveryRequests.map((request) => (
                   <TableRow key={request.id}>
                     <TableCell className="font-medium">
                       {request.customerName}
                     </TableCell>
-                    <TableCell>{formatDate(request.requestedDate)}</TableCell>
+                    <TableCell>
+                      {formatDate(request.requestedDate)}
+                      {request.timeWindow ? ` · ${request.timeWindow}` : ""}
+                    </TableCell>
                     <TableCell className="max-w-[280px] truncate">
                       {request.deliveryAddress}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Button variant="outline" size="sm" disabled>
-                        Mark as out for delivery
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={updatingDelivery}
+                        onClick={() => handleAdvanceDelivery(request)}
+                      >
+                        {request.inTransit
+                          ? "Mark as delivered"
+                          : "Mark as out for delivery"}
                       </Button>
                     </TableCell>
                   </TableRow>

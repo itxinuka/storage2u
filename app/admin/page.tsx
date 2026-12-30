@@ -5,6 +5,8 @@ import {
   type OverviewReopenSignup,
 } from "@/components/admin/admin-overview"
 import { BOOKING_PAUSED } from "@/lib/booking-pause"
+import type { Database } from "@/lib/database.types"
+import { OPEN_DELIVERY_STATUSES } from "@/lib/delivery-statuses"
 import { createServiceRoleClient } from "@/lib/supabase/service"
 
 type ScheduledBookingRow = {
@@ -17,9 +19,11 @@ type ScheduledBookingRow = {
   items: { id: string }[]
 }
 
-type PendingDeliveryRow = {
+type OpenDeliveryRow = {
   id: string
+  status: Database["public"]["Enums"]["delivery_request_status"]
   requested_date: string | null
+  time_window: string | null
   delivery_address: string
   profiles: {
     full_name: string | null
@@ -36,7 +40,7 @@ export default async function AdminPage() {
 
   const [
     scheduledResult,
-    pendingDeliveriesResult,
+    openDeliveriesResult,
     inStorageResult,
     reopenSignupsResult,
   ] = await Promise.all([
@@ -62,14 +66,16 @@ export default async function AdminPage() {
       .select(
         `
         id,
+        status,
         requested_date,
+        time_window,
         delivery_address,
         profiles (
           full_name
         )
       `
       )
-      .eq("status", "pending")
+      .in("status", [...OPEN_DELIVERY_STATUSES])
       .order("requested_date", { ascending: true }),
     supabase
       .from("bookings")
@@ -84,10 +90,10 @@ export default async function AdminPage() {
   if (scheduledResult.error) {
     console.error("Failed to fetch scheduled bookings:", scheduledResult.error)
   }
-  if (pendingDeliveriesResult.error) {
+  if (openDeliveriesResult.error) {
     console.error(
-      "Failed to fetch pending delivery requests:",
-      pendingDeliveriesResult.error
+      "Failed to fetch open delivery requests:",
+      openDeliveriesResult.error
     )
   }
   if (inStorageResult.error) {
@@ -113,13 +119,15 @@ export default async function AdminPage() {
       itemCount: row.items?.length ?? 0,
     }))
 
-  const pendingDeliveryRequests: OverviewDeliveryRequest[] = (
-    (pendingDeliveriesResult.data as PendingDeliveryRow[] | null) ?? []
+  const deliveryRequests: OverviewDeliveryRequest[] = (
+    (openDeliveriesResult.data as OpenDeliveryRow[] | null) ?? []
   ).map((row) => ({
     id: row.id,
     customerName: row.profiles?.full_name ?? "—",
     requestedDate: row.requested_date,
+    timeWindow: row.time_window,
     deliveryAddress: row.delivery_address,
+    inTransit: row.status === "in_transit",
   }))
 
   const reopenSignups: OverviewReopenSignup[] = (
@@ -140,10 +148,12 @@ export default async function AdminPage() {
       </div>
       <AdminOverview
         upcomingPickupsCount={scheduledBookings.length}
-        pendingDeliveriesCount={pendingDeliveryRequests.length}
+        pendingDeliveriesCount={
+          deliveryRequests.filter((request) => !request.inTransit).length
+        }
         inStorageCount={inStorageResult.count ?? 0}
         todaysPickups={todaysPickups}
-        pendingDeliveryRequests={pendingDeliveryRequests}
+        deliveryRequests={deliveryRequests}
         reopenSignups={reopenSignups}
         bookingPaused={BOOKING_PAUSED}
       />

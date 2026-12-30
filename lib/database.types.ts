@@ -346,6 +346,7 @@ export type Database = {
           profile_id: string
           requested_date: string | null
           status: Database["public"]["Enums"]["delivery_request_status"]
+          time_window: string | null
         }
         Insert: {
           booking_id: string
@@ -355,6 +356,7 @@ export type Database = {
           profile_id: string
           requested_date?: string | null
           status?: Database["public"]["Enums"]["delivery_request_status"]
+          time_window?: string | null
         }
         Update: {
           booking_id?: string
@@ -364,6 +366,7 @@ export type Database = {
           profile_id?: string
           requested_date?: string | null
           status?: Database["public"]["Enums"]["delivery_request_status"]
+          time_window?: string | null
         }
         Relationships: [
           {

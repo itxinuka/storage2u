@@ -6,6 +6,7 @@ export type StorageStatus =
   | "pending_payment"
   | "scheduled"
   | "cancelled"
+  | "delivery_requested"
   | "out_for_delivery"
 
 const config: Record<StorageStatus, { label: string; bg: string; fg: string }> = {
@@ -18,6 +19,11 @@ const config: Record<StorageStatus, { label: string; bg: string; fg: string }> =
     label: "Picked Up",
     bg: "var(--surface-muted)",
     fg: "var(--text-body)",
+  },
+  delivery_requested: {
+    label: "Delivery Requested",
+    bg: "#fff3d6",
+    fg: "#7a4b00",
   },
   out_for_delivery: {
     label: "Out for Delivery",

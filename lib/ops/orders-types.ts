@@ -86,6 +86,7 @@ export function matchesOrdersFilter(
     return (
       status === "scheduled" ||
       status === "in_storage" ||
+      status === "delivery_requested" ||
       status === "out_for_delivery"
     )
   }

@@ -13,11 +13,21 @@ import {
   ensureLinkedBillingCustomer,
   verifiedPrimaryEmail,
 } from "@/lib/billing-customer"
+import type { BookingBlock } from "@/lib/booking-availability"
 import {
   BOOKING_PAUSED_MESSAGE,
   isBookingPaused,
 } from "@/lib/booking-pause"
+import { formatTripDate } from "@/lib/booking-trip"
+import {
+  canRequestDelivery,
+  deliveryToday,
+  validateDeliveryRequest,
+  type DeliveryRequestDetails,
+} from "@/lib/delivery-request"
 import { OPEN_DELIVERY_STATUSES } from "@/lib/delivery-statuses"
+import { sendDeliveryRequestEmail } from "@/lib/email"
+import { getBookingBlocks } from "@/lib/ops/availability-data"
 import {
   createBillingPortalUrl,
   updateStripeCustomerEmail,
@@ -43,12 +53,12 @@ export type RequestDeliveryResult =
   | { success: false; error: string }
 
 /**
- * Records a delivery request for one of the signed-in user's bookings. The
- * booking visually flips to "out for delivery" via the active delivery_requests
- * lookup in the dashboard query.
+ * Records a delivery request for one of the signed-in user's bookings and
+ * emails the team. An older request that never had a date is filled in rather
+ * than duplicated.
  */
 export async function requestDelivery(
-  bookingId: string
+  input: DeliveryRequestDetails & { bookingId: string }
 ): Promise<RequestDeliveryResult> {
   if (isBookingPaused()) {
     return { success: false, error: BOOKING_PAUSED_MESSAGE }
@@ -63,7 +73,7 @@ export async function requestDelivery(
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("id")
+    .select("id, full_name, email, phone")
     .eq("clerk_user_id", userId)
     .maybeSingle()
 
@@ -73,35 +83,101 @@ export async function requestDelivery(
 
   const { data: booking } = await supabase
     .from("bookings")
-    .select("id, profile_id, pickup_address")
-    .eq("id", bookingId)
+    .select(
+      "id, profile_id, status, pickup_date, contact_phone, booking_items(name, qty)"
+    )
+    .eq("id", input.bookingId)
     .maybeSingle()
 
   if (!booking || booking.profile_id !== profile.id) {
     return { success: false, error: "We couldn't find that booking." }
   }
 
-  const { data: existing } = await supabase
-    .from("delivery_requests")
-    .select("id")
-    .eq("booking_id", bookingId)
-    .in("status", [...OPEN_DELIVERY_STATUSES])
-    .maybeSingle()
-
-  if (existing) {
-    return { success: false, error: "A delivery is already on its way." }
+  if (
+    !canRequestDelivery({
+      status: booking.status,
+      pickupDate: booking.pickup_date,
+    })
+  ) {
+    return {
+      success: false,
+      error: "You can request a delivery once we've picked up your things.",
+    }
   }
 
-  const { error } = await supabase.from("delivery_requests").insert({
-    booking_id: bookingId,
-    profile_id: profile.id,
-    delivery_address: booking.pickup_address,
-    status: "pending",
-  })
+  let blocks: BookingBlock[]
+  try {
+    blocks = await getBookingBlocks(deliveryToday())
+  } catch (error) {
+    console.error("[delivery] availability lookup failed:", error)
+    return { success: false, error: "Could not check that day. Try again." }
+  }
 
-  if (error) {
+  const checked = validateDeliveryRequest(input, blocks)
+  if (!checked.ok) return { success: false, error: checked.error }
+  const { date, timeWindow, address } = checked.details
+
+  const { data: openRequests, error: openError } = await supabase
+    .from("delivery_requests")
+    .select("id, status, requested_date")
+    .eq("booking_id", booking.id)
+    .in("status", [...OPEN_DELIVERY_STATUSES])
+
+  if (openError) {
     return { success: false, error: "Could not request delivery. Try again." }
   }
+
+  const undated = openRequests.find(
+    (request) => request.status === "pending" && request.requested_date === null
+  )
+  if (openRequests.length > 0 && !undated) {
+    return {
+      success: false,
+      error: "You've already requested a delivery for this booking.",
+    }
+  }
+
+  const details = {
+    delivery_address: address,
+    requested_date: date,
+    time_window: timeWindow,
+  }
+  const { data: saved, error } = undated
+    ? await supabase
+        .from("delivery_requests")
+        .update(details)
+        .eq("id", undated.id)
+        .select("id")
+        .maybeSingle()
+    : await supabase
+        .from("delivery_requests")
+        .insert({
+          ...details,
+          booking_id: booking.id,
+          profile_id: profile.id,
+          status: "pending",
+        })
+        .select("id")
+        .maybeSingle()
+
+  if (error || !saved) {
+    return { success: false, error: "Could not request delivery. Try again." }
+  }
+
+  // The request is saved and visible to staff even if this email fails.
+  await sendDeliveryRequestEmail({
+    bookingRef: booking.id.slice(0, 8).toUpperCase(),
+    name: profile.full_name,
+    email: profile.email,
+    phone: booking.contact_phone ?? profile.phone,
+    date: formatTripDate(date, true),
+    timeWindow,
+    address,
+    itemsSummary: booking.booking_items
+      .filter((item) => item.qty > 0)
+      .map((item) => `${item.qty} × ${item.name}`)
+      .join(", "),
+  })
 
   revalidateDashboard()
   return { success: true }

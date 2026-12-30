@@ -104,15 +104,34 @@ export async function updateDeliveryStatus(
 
   const supabase = createServiceRoleClient()
 
-  const { error } = await supabase
+  const { data: request, error } = await supabase
     .from("delivery_requests")
     .update({ status: toDeliveryRequestDbStatus(status) })
     .eq("id", deliveryRequestId)
+    .select("booking_id")
+    .maybeSingle()
 
-  if (error) {
-    return { success: false, error: error.message }
+  if (error || !request) {
+    return { success: false, error: error?.message ?? "Delivery request not found" }
+  }
+
+  // Close the booking too, so the customer sees it under past bookings.
+  if (status === "delivered") {
+    const { error: bookingError } = await supabase
+      .from("bookings")
+      .update({ status: "delivered" })
+      .eq("id", request.booking_id)
+
+    if (bookingError) {
+      return {
+        success: false,
+        error: `Delivery saved, but the booking wasn't updated: ${bookingError.message}`,
+      }
+    }
   }
 
   revalidatePath("/admin")
+  revalidatePath("/ops/schedule")
+  revalidatePath("/ops/orders")
   return { success: true }
 }

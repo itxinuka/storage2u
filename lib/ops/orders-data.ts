@@ -137,7 +137,9 @@ export function mapBookingToOpsStatus(
     openDelivery &&
     (OPEN_DELIVERY_STATUSES as readonly string[]).includes(openDelivery.status)
   ) {
-    return "out_for_delivery"
+    return openDelivery.status === "in_transit"
+      ? "out_for_delivery"
+      : "delivery_requested"
   }
 
   if (bookingStatus === "in_storage" || bookingStatus === "picked_up") {
@@ -214,10 +216,9 @@ function resolveScheduledDate(
   openDelivery: DeliveryRow | null,
   orderType: "pickup" | "delivery"
 ): string {
+  if (openDelivery) return formatOrderDate(openDelivery.requested_date)
   if (orderType === "delivery") {
-    return formatOrderDate(
-      openDelivery?.requested_date ?? row.delivery_date ?? row.pickup_date
-    )
+    return formatOrderDate(row.delivery_date ?? row.pickup_date)
   }
   return formatOrderDate(row.pickup_date)
 }

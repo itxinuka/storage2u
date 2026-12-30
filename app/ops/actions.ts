@@ -18,7 +18,12 @@ import {
 import { ensureBookingUnits } from "@/lib/ops/booking-units"
 import type { OpsOrder } from "@/lib/ops/orders-types"
 import type { ScheduleStop } from "@/lib/ops/dispatch-types"
-import { getOpsHub, getOpsToday, isPastScheduleDate } from "@/lib/ops/schedule-data"
+import {
+  formatScheduleTime,
+  getOpsHub,
+  getOpsToday,
+  isPastScheduleDate,
+} from "@/lib/ops/schedule-data"
 import { parseCampusList } from "@/lib/ops/warehouses-data"
 import { createServiceRoleClient } from "@/lib/supabase/service"
 
@@ -542,11 +547,6 @@ function formatScheduleDate(date: string): string {
   })
 }
 
-function formatScheduleTime(timeWindow: string): string {
-  const first = timeWindow.split(/[–-]/)[0]?.trim()
-  return first || timeWindow
-}
-
 async function findOrCreateOpsProfile(
   supabase: ReturnType<typeof createServiceRoleClient>,
   customerName: string,
@@ -726,6 +726,7 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
           profile_id: profileId,
           delivery_address: input.address.trim() || "—",
           requested_date: input.date,
+          time_window: input.timeWindow,
           status: "scheduled",
         })
         .select("id")
