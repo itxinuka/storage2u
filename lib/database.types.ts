@@ -337,6 +337,58 @@ export type Database = {
           },
         ]
       }
+      box_deliveries: {
+        Row: {
+          booking_id: string | null
+          created_at: string
+          delivered_at: string | null
+          delivered_by: string | null
+          id: string
+          move_in_booking_id: string | null
+          shift_assignment_id: string | null
+        }
+        Insert: {
+          booking_id?: string | null
+          created_at?: string
+          delivered_at?: string | null
+          delivered_by?: string | null
+          id?: string
+          move_in_booking_id?: string | null
+          shift_assignment_id?: string | null
+        }
+        Update: {
+          booking_id?: string | null
+          created_at?: string
+          delivered_at?: string | null
+          delivered_by?: string | null
+          id?: string
+          move_in_booking_id?: string | null
+          shift_assignment_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "box_deliveries_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: true
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "box_deliveries_move_in_booking_id_fkey"
+            columns: ["move_in_booking_id"]
+            isOneToOne: true
+            referencedRelation: "move_in_bookings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "box_deliveries_shift_assignment_id_fkey"
+            columns: ["shift_assignment_id"]
+            isOneToOne: false
+            referencedRelation: "shift_assignments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       delivery_requests: {
         Row: {
           booking_id: string

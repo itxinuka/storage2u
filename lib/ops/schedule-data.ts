@@ -9,6 +9,7 @@ import type {
   StaffRosterMember,
   UpcomingDay,
 } from "@/lib/ops/dispatch-types"
+import { getBoxDrops } from "@/lib/ops/box-drops"
 import { derivePickupVariance } from "@/lib/ops/pickup-data"
 import { createServiceRoleClient } from "@/lib/supabase/service"
 
@@ -185,8 +186,7 @@ export async function getSchedulePageData(
     upcomingPickupsResult,
     upcomingDeliveriesResult,
     pickupSessionsResult,
-    boxDropsResult,
-    moveInBoxDropsResult,
+    boxDrops,
   ] = await Promise.all([
     supabase
       .from("bookings")
@@ -207,7 +207,7 @@ export async function getSchedulePageData(
       `
       )
       .eq("pickup_date", selectedDate)
-      .neq("status", "cancelled"),
+      .not("status", "in", "(pending_payment,cancelled)"),
     supabase
       .from("delivery_requests")
       .select(
@@ -274,7 +274,7 @@ export async function getSchedulePageData(
       .select("pickup_date, booking_items(kind, qty)")
       .gte("pickup_date", addDays(selectedDate, 1))
       .lte("pickup_date", addDays(selectedDate, 3))
-      .neq("status", "cancelled"),
+      .not("status", "in", "(pending_payment,cancelled)"),
     supabase
       .from("delivery_requests")
       .select("requested_date, bookings(booking_items(kind, qty))")
@@ -288,41 +288,7 @@ export async function getSchedulePageData(
       )
       .eq("status", "completed")
       .order("completed_at", { ascending: false }),
-    supabase
-      .from("bookings")
-      .select(
-        `
-        id,
-        box_delivery_date,
-        box_delivery_address,
-        pickup_address,
-        university,
-        residence,
-        status,
-        profiles ( full_name ),
-        booking_items ( kind, qty )
-      `
-      )
-      .eq("box_delivery_date", selectedDate)
-      .eq("own_boxes", false)
-      .neq("status", "cancelled"),
-    supabase
-      .from("move_in_bookings")
-      .select(
-        `
-        id,
-        box_delivery_date,
-        box_delivery_address,
-        home_address,
-        contact_name,
-        campus_id,
-        status,
-        items
-      `
-      )
-      .eq("box_delivery_date", selectedDate)
-      .eq("own_boxes", false)
-      .neq("status", "cancelled"),
+    getBoxDrops(supabase, { from: selectedDate, to: addDays(selectedDate, 3) }),
   ])
 
   const pickupVarianceByBooking = new Map<
@@ -354,56 +320,25 @@ export async function getSchedulePageData(
 
   const schedule: ScheduleStop[] = []
 
-  for (const row of boxDropsResult.data ?? []) {
-    schedule.push({
-      id: row.id,
-      stopKey: `box:${row.id}`,
-      orderId: row.id.slice(0, 8).toUpperCase(),
-      time: "—",
-      customer: profileName(row.profiles),
-      type: "box",
-      university: shortenUniversity(row.university),
-      address:
-        row.box_delivery_address ||
-        [row.residence, row.pickup_address].filter(Boolean).join(" · ") ||
-        row.pickup_address,
-      boxes: countBoxes(row.booking_items),
-      driver: null,
-      driverAssignmentId: null,
-      dispatchAssignmentId: null,
-      status: "scheduled",
-      pickupVariance: null,
-    })
-  }
+  const activeBoxDrops = boxDrops.filter((drop) => drop.deliveredAt || drop.needsBoxes)
 
-  for (const row of moveInBoxDropsResult.data ?? []) {
-    const home = row.home_address as {
-      street?: string
-      city?: string
-      province?: string
-      postalCode?: string
-    } | null
-    const homeLine = home
-      ? [home.street, home.city, home.province, home.postalCode]
-          .filter(Boolean)
-          .join(", ")
-      : "—"
-    const items = (row.items ?? {}) as Record<string, number>
-    const boxes = Number(items.large_box ?? 0)
+  for (const drop of activeBoxDrops) {
+    if (drop.date !== selectedDate) continue
     schedule.push({
-      id: row.id,
-      stopKey: `box-move-in:${row.id}`,
-      orderId: row.id.slice(0, 8).toUpperCase(),
+      id: drop.id,
+      stopKey: drop.stopKey,
+      orderId: drop.orderId,
       time: "—",
-      customer: row.contact_name ?? "—",
+      customer: drop.customer,
       type: "box",
-      university: "Move-in",
-      address: row.box_delivery_address || homeLine,
-      boxes,
-      driver: null,
-      driverAssignmentId: null,
+      university:
+        drop.kind === "move_in" ? "Move-in" : shortenUniversity(drop.university),
+      address: drop.address,
+      boxes: drop.boxes,
+      driver: drop.van,
+      driverAssignmentId: drop.shiftAssignmentId,
       dispatchAssignmentId: null,
-      status: "scheduled",
+      status: drop.deliveredAt ? "done" : "scheduled",
       pickupVariance: null,
     })
   }
@@ -557,6 +492,7 @@ export async function getSchedulePageData(
       dateLabel: formatUpcomingLabel(date),
       pickups: 0,
       deliveries: 0,
+      boxDrops: 0,
       boxes: 0,
     })
   }
@@ -578,6 +514,13 @@ export async function getSchedulePageData(
       booking_items?: Array<{ kind: string; qty: number }>
     } | null
     entry.boxes += countBoxes(booking?.booking_items)
+  }
+
+  for (const drop of activeBoxDrops) {
+    const entry = upcomingMap.get(drop.date)
+    if (!entry) continue
+    entry.boxDrops += 1
+    entry.boxes += drop.boxes
   }
 
   const upcoming = [...upcomingMap.values()]

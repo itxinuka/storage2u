@@ -16,6 +16,7 @@ import {
   countsToSelection,
 } from "@/lib/ops/order-pricing"
 import { ensureBookingUnits } from "@/lib/ops/booking-units"
+import { findBoxDrop, parseBoxDropStopKey, saveBoxDrop } from "@/lib/ops/box-drops"
 import { isDeliveryProgress, setDeliveryProgress } from "@/lib/ops/delivery-status"
 import type { OpsOrder } from "@/lib/ops/orders-types"
 import type { ScheduleStop } from "@/lib/ops/dispatch-types"
@@ -220,10 +221,16 @@ export async function removeStaffFromShift(
     return { success: false, error: "Driver is not on this day's shift" }
   }
 
-  const { count } = await supabase
-    .from("dispatch_assignments")
-    .select("id", { count: "exact", head: true })
-    .eq("shift_assignment_id", shiftAssignmentId)
+  const [{ count: stopCount }, { count: boxCount }] = await Promise.all([
+    supabase
+      .from("dispatch_assignments")
+      .select("id", { count: "exact", head: true })
+      .eq("shift_assignment_id", shiftAssignmentId),
+    supabase
+      .from("box_deliveries")
+      .select("id", { count: "exact", head: true })
+      .eq("shift_assignment_id", shiftAssignmentId),
+  ])
 
   const { error } = await supabase
     .from("shift_assignments")
@@ -235,7 +242,61 @@ export async function removeStaffFromShift(
   }
 
   revalidatePath("/ops/schedule")
-  return { success: true, unassignedStops: count ?? 0 }
+  return { success: true, unassignedStops: (stopCount ?? 0) + (boxCount ?? 0) }
+}
+
+async function setBoxDropDriver(
+  stopKey: string,
+  shiftAssignmentId: string | null,
+  shiftDate: string
+): Promise<ActionResult> {
+  const supabase = createServiceRoleClient()
+  const drop = await findBoxDrop(supabase, stopKey)
+  if (!drop) return { success: false, error: "Box drop-off not found" }
+  if (drop.deliveredAt) {
+    return { success: false, error: "These boxes are already delivered" }
+  }
+  if (drop.date !== shiftDate) {
+    return { success: false, error: "Box drop-off date does not match shift date" }
+  }
+
+  const result = await saveBoxDrop(supabase, stopKey, {
+    shift_assignment_id: shiftAssignmentId,
+  })
+  if (!result.success) return result
+
+  revalidatePath("/ops/schedule")
+  revalidatePath("/ops/boxes")
+  return { success: true }
+}
+
+// Any date is allowed: boxes can go out early, and late ones still need closing.
+export async function setBoxesDelivered(
+  stopKey: string,
+  delivered: boolean
+): Promise<ActionResult> {
+  const authError = await requireOpsStaff()
+  if (authError) return { success: false, error: authError.error }
+
+  const supabase = createServiceRoleClient()
+  const drop = await findBoxDrop(supabase, stopKey)
+  if (!drop) return { success: false, error: "Box drop-off not found" }
+  if (delivered && drop.deliveredAt) {
+    return { success: false, error: "These boxes are already delivered" }
+  }
+
+  const user = await currentUser()
+  const result = await saveBoxDrop(supabase, stopKey, {
+    delivered_at: delivered ? new Date().toISOString() : null,
+    delivered_by: delivered
+      ? user?.fullName || user?.primaryEmailAddress?.emailAddress || null
+      : null,
+  })
+  if (!result.success) return result
+
+  revalidatePath("/ops/schedule")
+  revalidatePath("/ops/boxes")
+  return { success: true }
 }
 
 export async function unassignStopFromDriver(
@@ -248,6 +309,8 @@ export async function unassignStopFromDriver(
   if (isPastScheduleDate(shiftDate)) {
     return { success: false, error: "Cannot modify past schedule" }
   }
+
+  if (parseBoxDropStopKey(stopKey)) return setBoxDropDriver(stopKey, null, shiftDate)
 
   const [kind, id] = stopKey.split(":") as [StopKind, string]
   if ((kind !== "pickup" && kind !== "delivery") || !id) {
@@ -364,8 +427,9 @@ export async function assignStopToDriver(input: AssignStopInput): Promise<Action
     return { success: false, error: "Cannot modify past schedule" }
   }
 
+  const isBoxDrop = parseBoxDropStopKey(stopKey) !== null
   const [kind, id] = stopKey.split(":") as [StopKind, string]
-  if ((kind !== "pickup" && kind !== "delivery") || !id) {
+  if (!isBoxDrop && ((kind !== "pickup" && kind !== "delivery") || !id)) {
     return { success: false, error: "Invalid stop" }
   }
 
@@ -389,6 +453,8 @@ export async function assignStopToDriver(input: AssignStopInput): Promise<Action
   ) {
     return { success: false, error: "Driver is not on this day's shift" }
   }
+
+  if (isBoxDrop) return setBoxDropDriver(stopKey, shiftAssignmentId, shiftDate)
 
   if (kind === "pickup") {
     const { data: booking, error: bookingError } = await supabase

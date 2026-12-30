@@ -11,6 +11,7 @@ import {
   Inbox,
   LogOut,
   MapPin,
+  PackageOpen,
   Users,
   type LucideIcon,
 } from "lucide-react"
@@ -29,6 +30,7 @@ const navIcons: Record<string, LucideIcon> = {
   "calendar-days": CalendarDays,
   "calendar-off": CalendarOff,
   inbox: Inbox,
+  "package-open": PackageOpen,
   users: Users,
   archive: Archive,
 }

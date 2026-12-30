@@ -50,6 +50,7 @@ export type UpcomingDay = {
   dateLabel: string
   pickups: number
   deliveries: number
+  boxDrops: number
   boxes: number
 }
 

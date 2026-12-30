@@ -24,6 +24,7 @@ import {
   assignStopToDriver,
   deleteScheduledStop,
   removeStaffFromShift,
+  setBoxesDelivered,
   unassignStopFromDriver,
   updateDeliveryProgress,
 } from "@/app/ops/actions"
@@ -195,7 +196,7 @@ function DriverBadge({
   const canReassign = canMutate && stop.status !== "done"
 
   if (!stop.driver) {
-    if (!canMutate) {
+    if (!canReassign) {
       return <span className="text-[12.5px] text-muted-foreground">Unassigned</span>
     }
     return (
@@ -394,6 +395,18 @@ export function ScheduleView({
     })
   }
 
+  function handleBoxesDelivered(stop: ScheduleStop) {
+    startTransition(async () => {
+      const result = await setBoxesDelivered(stop.stopKey, true)
+      if (!result.success) {
+        toast.error(result.error ?? "Could not update the boxes")
+        return
+      }
+      toast.success("Boxes marked as delivered")
+      refresh()
+    })
+  }
+
   function handleDeleteStop() {
     if (!deleteStop) return
     const stopKey = deleteStop.stopKey
@@ -553,6 +566,19 @@ export function ScheduleView({
                         </Button>
                       ) : null}
                       {canUpdateDelivery &&
+                      stop.type === "box" &&
+                      stop.status !== "done" ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={pending}
+                          onClick={() => handleBoxesDelivered(stop)}
+                        >
+                          <CircleCheck className="size-3.5" />
+                          Boxes delivered
+                        </Button>
+                      ) : null}
+                      {canUpdateDelivery &&
                       stop.type === "delivery" &&
                       stop.status === "scheduled" ? (
                         <Button
@@ -578,7 +604,7 @@ export function ScheduleView({
                           Delivered
                         </Button>
                       ) : null}
-                      {canMutate ? (
+                      {canMutate && stop.type !== "box" ? (
                         <button
                           type="button"
                           disabled={pending}
@@ -708,7 +734,8 @@ export function ScheduleView({
                     {day.dateLabel}
                   </div>
                   <div className="text-[12.5px] text-muted-foreground">
-                    {day.pickups} pickups · {day.deliveries} deliveries
+                    {day.pickups} pickups · {day.deliveries} deliveries · {day.boxDrops} box
+                    {day.boxDrops === 1 ? "drop-off" : "drop-offs"}
                   </div>
                 </div>
                 <span className="text-[13px] font-bold text-primary">
