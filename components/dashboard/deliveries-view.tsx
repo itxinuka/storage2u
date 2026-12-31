@@ -142,7 +142,13 @@ function DeliveryCard({ delivery }: { delivery: DeliveryDisplay }) {
           icon={CalendarDays}
 
           label={
-            isBoxDrop ? "Boxes arrive" : isPickup ? "Pickup date" : "Requested date"
+            isBoxDrop
+              ? delivery.status === "delivered"
+                ? "Empty boxes"
+                : "Boxes arrive"
+              : isPickup
+                ? "Pickup date"
+                : "Requested date"
           }
 
           value={delivery.requestedDateLabel}

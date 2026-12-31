@@ -2,6 +2,7 @@ import { auth, currentUser } from "@clerk/nextjs/server"
 
 import { DashboardView } from "@/components/dashboard-view"
 import type { BookingBlock } from "@/lib/booking-availability"
+import { getBoxDeliveredAt } from "@/lib/box-delivery-records.server"
 import { splitBookingsForDisplay, type OpenDelivery } from "@/lib/booking-display"
 import { deliveryToday } from "@/lib/delivery-request"
 import { OPEN_DELIVERY_STATUSES } from "@/lib/delivery-statuses"
@@ -37,6 +38,7 @@ export default async function DashboardPage() {
   const openDeliveries = new Map<string, OpenDelivery>()
   let nextDelivery: { bookingId: string; date: string; inTransit: boolean } | null =
     null
+  let boxDeliveredAt = new Map<string, string>()
 
   if (profile) {
     const [{ data: bookingData }, { data: deliveryData }] = await Promise.all([
@@ -54,6 +56,11 @@ export default async function DashboardPage() {
     ])
 
     bookings = (bookingData ?? []) as BookingWithItems[]
+    boxDeliveredAt = (
+      await getBoxDeliveredAt({
+        bookingIds: bookings.map((booking) => booking.id),
+      })
+    ).bookings
 
     for (const request of deliveryData ?? []) {
       // Dated requests come first, so keep the earliest one per booking.
@@ -85,7 +92,9 @@ export default async function DashboardPage() {
   const { activeBookings, pastBookings } = splitBookingsForDisplay(
     bookings,
     { university: profile?.university ?? null },
-    openDeliveries
+    openDeliveries,
+    deliveryToday(),
+    boxDeliveredAt
   )
 
   const nextDeliveryBoxes =

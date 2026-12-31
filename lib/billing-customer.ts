@@ -2,8 +2,8 @@ import "server-only"
 
 import type Stripe from "stripe"
 
-import { createClient } from "@/lib/server"
 import { findCustomerId, getStripe } from "@/lib/stripe"
+import { createServiceRoleClient } from "@/lib/supabase/service"
 
 async function customerIsActive(
   stripe: Stripe,
@@ -64,7 +64,8 @@ export async function persistStripeCustomerId(
   profileId: string,
   customerId: string
 ): Promise<void> {
-  const supabase = await createClient()
+  // Customers cannot write stripe_customer_id themselves.
+  const supabase = createServiceRoleClient()
   const { error } = await supabase
     .from("profiles")
     .update({ stripe_customer_id: customerId })

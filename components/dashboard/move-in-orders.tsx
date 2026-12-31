@@ -52,7 +52,7 @@ function MoveInCard({
           <dd>{order.moveInDate}</dd>
           {order.boxDeliveryDate ? (
             <>
-              <dt>Empty boxes arrive</dt>
+              <dt>{order.boxDelivered ? "Empty boxes" : "Empty boxes arrive"}</dt>
               <dd>{order.boxDeliveryDate}</dd>
             </>
           ) : null}

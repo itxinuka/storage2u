@@ -6,6 +6,7 @@ import type {
   BookingWithItems,
   Database,
 } from "@/lib/database.types"
+import { formatBoxDelivered } from "@/lib/box-delivered"
 import { canRequestDelivery, deliveryToday } from "@/lib/delivery-request"
 
 type ProfileDisplay = {
@@ -88,7 +89,8 @@ function toDisplayBooking(
   booking: BookingWithItems,
   profile: ProfileDisplay,
   delivery: OpenDelivery | null,
-  today: string
+  today: string,
+  boxDeliveredAt: string | null
 ) {
   const university = booking.university ?? profile.university ?? "Your campus"
   const summary = summarizeItems(booking.booking_items ?? [])
@@ -103,7 +105,9 @@ function toDisplayBooking(
     pickupDate: formatPickupDate(booking.pickup_date),
     boxDeliveryDate:
       !booking.own_boxes && booking.box_delivery_date
-        ? formatPickupDate(booking.box_delivery_date)
+        ? boxDeliveredAt
+          ? formatBoxDelivered(boxDeliveredAt)
+          : formatPickupDate(booking.box_delivery_date)
         : null,
     address: booking.pickup_address,
     city: booking.residence ?? "",
@@ -138,7 +142,8 @@ export function splitBookingsForDisplay(
   bookings: BookingWithItems[],
   profile: ProfileDisplay,
   openDeliveries: ReadonlyMap<string, OpenDelivery> = new Map(),
-  today = deliveryToday()
+  today = deliveryToday(),
+  boxDeliveredAt: ReadonlyMap<string, string> = new Map()
 ): { activeBookings: ActiveBooking[]; pastBookings: PastBooking[] } {
   const activeBookings: ActiveBooking[] = []
   const pastBookings: PastBooking[] = []
@@ -148,7 +153,8 @@ export function splitBookingsForDisplay(
       booking,
       profile,
       openDeliveries.get(booking.id) ?? null,
-      today
+      today,
+      boxDeliveredAt.get(booking.id) ?? null
     )
 
     if (ACTIVE_STATUSES.has(booking.status)) {

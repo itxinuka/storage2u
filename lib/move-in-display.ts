@@ -1,4 +1,5 @@
 import { formatSelectionCounts, type SelectionMap } from "@/lib/booking-catalog"
+import { formatBoxDelivered } from "@/lib/box-delivered"
 import type { MoveInBooking } from "@/lib/database.types"
 import { getCampusById, getUniversityById } from "@/lib/move-in-campuses"
 import type { HomeAddress } from "@/lib/mapbox"
@@ -8,6 +9,7 @@ export type MoveInDashboardOrder = {
   title: string
   moveInDate: string
   boxDeliveryDate: string | null
+  boxDelivered: boolean
   address: string
   campus: string
   itemsLabel: string
@@ -29,7 +31,10 @@ function formatMoney(cents: number): string {
   return `$${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`
 }
 
-function toDisplayOrder(booking: MoveInBooking): MoveInDashboardOrder {
+function toDisplayOrder(
+  booking: MoveInBooking,
+  deliveredAt: string | null
+): MoveInDashboardOrder {
   const university = getUniversityById(booking.university_id)
   const campus = getCampusById(booking.campus_id)
   const home = booking.home_address as HomeAddress
@@ -45,8 +50,11 @@ function toDisplayOrder(booking: MoveInBooking): MoveInDashboardOrder {
     moveInDate: formatDate(booking.move_in_date),
     boxDeliveryDate:
       !booking.own_boxes && booking.box_delivery_date
-        ? formatDate(booking.box_delivery_date)
+        ? deliveredAt
+          ? formatBoxDelivered(deliveredAt)
+          : formatDate(booking.box_delivery_date)
         : null,
+    boxDelivered: Boolean(deliveredAt && !booking.own_boxes && booking.box_delivery_date),
     address: `${home.street}, ${home.city}, ${home.province} ${home.postalCode}`,
     campus: campus?.name ?? booking.campus_id,
     itemsLabel: formatSelectionCounts(selection),
@@ -56,7 +64,10 @@ function toDisplayOrder(booking: MoveInBooking): MoveInDashboardOrder {
   }
 }
 
-export function splitMoveInForDisplay(bookings: MoveInBooking[]) {
+export function splitMoveInForDisplay(
+  bookings: MoveInBooking[],
+  boxDeliveredAt: ReadonlyMap<string, string> = new Map()
+) {
   const today = new Date().toISOString().slice(0, 10)
   const activeMoveIns: MoveInDashboardOrder[] = []
   const pastMoveIns: MoveInDashboardOrder[] = []
@@ -66,7 +77,7 @@ export function splitMoveInForDisplay(bookings: MoveInBooking[]) {
   )
 
   for (const booking of sorted) {
-    const order = toDisplayOrder(booking)
+    const order = toDisplayOrder(booking, boxDeliveredAt.get(booking.id) ?? null)
     const isPast =
       booking.status === "cancelled" ||
       (booking.status === "confirmed" && booking.move_in_date < today)

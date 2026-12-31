@@ -1,6 +1,7 @@
 import { auth } from "@clerk/nextjs/server"
 
 import { MoveInsView } from "@/components/dashboard/move-ins-view"
+import { getBoxDeliveredAt } from "@/lib/box-delivery-records.server"
 import type { MoveInBooking } from "@/lib/database.types"
 import { splitMoveInForDisplay } from "@/lib/move-in-display"
 import { createClient } from "@/lib/server"
@@ -40,7 +41,13 @@ export default async function MoveInsPage() {
     moveInBookings = (moveInData ?? []) as MoveInBooking[]
   }
 
-  const { activeMoveIns, pastMoveIns } = splitMoveInForDisplay(moveInBookings)
+  const delivered = await getBoxDeliveredAt({
+    moveInIds: moveInBookings.map((booking) => booking.id),
+  })
+  const { activeMoveIns, pastMoveIns } = splitMoveInForDisplay(
+    moveInBookings,
+    delivered.moveIns
+  )
 
   return (
     <MoveInsView activeMoveIns={activeMoveIns} pastMoveIns={pastMoveIns} />

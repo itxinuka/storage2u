@@ -87,4 +87,22 @@ describe("splitMoveInForDisplay", () => {
     expect(activeMoveIns[0]?.status).toBe("pending_payment")
     expect(pastMoveIns).toHaveLength(0)
   })
+
+  it("shows when the empty boxes were delivered", () => {
+    const { activeMoveIns } = splitMoveInForDisplay(
+      [
+        makeBooking({
+          id: "boxes-1",
+          status: "confirmed",
+          move_in_date: "2099-01-20",
+          own_boxes: false,
+          box_delivery_date: "2099-01-18",
+        }),
+      ],
+      new Map([["boxes-1", "2099-01-18T18:00:00.000Z"]])
+    )
+
+    expect(activeMoveIns[0]?.boxDelivered).toBe(true)
+    expect(activeMoveIns[0]?.boxDeliveryDate).toBe("Delivered Jan 18")
+  })
 })

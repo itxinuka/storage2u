@@ -1,5 +1,7 @@
 import "server-only"
 
+import { formatBoxDelivered } from "@/lib/box-delivered"
+import { getBoxDeliveredAt } from "@/lib/box-delivery-records.server"
 import type { BookingItem, BookingWithItems } from "@/lib/database.types"
 import { OPEN_DELIVERY_STATUSES } from "@/lib/delivery-statuses"
 import { createClient } from "@/lib/server"
@@ -112,32 +114,40 @@ export async function getDeliveryPageData(profileId: string) {
     }
   })
 
-  const boxDrops: DeliveryDisplay[] = (scheduledPickups ?? [])
-    .filter((booking) => !booking.own_boxes && booking.box_delivery_date)
-    .map((booking) => {
-      const items = booking.booking_items ?? []
-      const summary = summarizeItems(items)
-      const university = booking.university ?? "Your campus"
-      return {
-        id: `${booking.id}-boxes`,
-        kind: "box" as const,
-        status: "scheduled" as const,
-        requestedDate: booking.box_delivery_date,
-        requestedDateLabel: formatDate(booking.box_delivery_date),
-        address: booking.box_delivery_address || booking.pickup_address,
-        university,
-        boxesLabel: summary.boxesLabel,
-        timeWindow: null,
-        createdAt: booking.created_at,
-        createdAtLabel: formatShortDate(booking.created_at.slice(0, 10)),
-        bookingId: booking.id,
-      }
-    })
+  const boxBookings = (scheduledPickups ?? []).filter(
+    (booking) => !booking.own_boxes && booking.box_delivery_date
+  )
+  const deliveredBoxes = (
+    await getBoxDeliveredAt({ bookingIds: boxBookings.map((booking) => booking.id) })
+  ).bookings
+
+  const boxDrops: DeliveryDisplay[] = boxBookings.map((booking) => {
+    const items = booking.booking_items ?? []
+    const summary = summarizeItems(items)
+    const university = booking.university ?? "Your campus"
+    const deliveredAt = deliveredBoxes.get(booking.id) ?? null
+    return {
+      id: `${booking.id}-boxes`,
+      kind: "box" as const,
+      status: deliveredAt ? ("delivered" as const) : ("scheduled" as const),
+      requestedDate: booking.box_delivery_date,
+      requestedDateLabel: deliveredAt
+        ? formatBoxDelivered(deliveredAt)
+        : formatDate(booking.box_delivery_date),
+      address: booking.box_delivery_address || booking.pickup_address,
+      university,
+      boxesLabel: summary.boxesLabel,
+      timeWindow: null,
+      createdAt: booking.created_at,
+      createdAtLabel: formatShortDate(booking.created_at.slice(0, 10)),
+      bookingId: booking.id,
+    }
+  })
 
   const openStatuses = new Set<string>(OPEN_DELIVERY_STATUSES)
 
   const upcoming = [
-    ...boxDrops,
+    ...boxDrops.filter((drop) => drop.status !== "delivered"),
     ...pickups,
     ...returns.filter((d) => openStatuses.has(d.status)),
   ].sort((a, b) => {
@@ -146,7 +156,10 @@ export async function getDeliveryPageData(profileId: string) {
     return aDate.localeCompare(bDate)
   })
 
-  const history = returns.filter((d) => !openStatuses.has(d.status))
+  const history = [
+    ...boxDrops.filter((drop) => drop.status === "delivered"),
+    ...returns.filter((d) => !openStatuses.has(d.status)),
+  ]
 
   return { upcoming, history }
 }
