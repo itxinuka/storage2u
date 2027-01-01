@@ -18,6 +18,9 @@ export const TRIP_STORAGE_KEY = "s2u-trip"
 export const TRIP_HOME_KEY = "s2u-trip-home"
 export const BOOK_FLOW_MODE_KEY = "s2u-book-flow-mode"
 
+const DEFAULT_BOXES = 1
+const TRIP_VERSION = 2
+
 export type BookingTrip = {
   mode: BookingMode
   campus: CampusId | null
@@ -33,7 +36,7 @@ export const EMPTY_TRIP: BookingTrip = {
   mode: "pickup",
   campus: null,
   home: "",
-  counts: { large_box: 4 },
+  counts: { large_box: DEFAULT_BOXES },
   date: null,
   back: null,
   drop: null,
@@ -129,6 +132,20 @@ export function getBookingTripServerSnapshot(): BookingTrip {
   return SERVER_TRIP
 }
 
+/** Trips saved before version 2 often still hold the old default of 4 boxes. */
+export function storedCounts(
+  stored: Partial<BookingTrip> & { version?: number }
+): SelectionMap {
+  if (!stored.counts) return EMPTY_TRIP.counts
+  const counts = cleanCounts(stored.counts)
+  const isOldDefault =
+    stored.version !== TRIP_VERSION &&
+    stored.mode !== "delivery" &&
+    counts.large_box === 4 &&
+    Object.keys(counts).length === 1
+  return isOldDefault ? { large_box: DEFAULT_BOXES } : counts
+}
+
 export function loadTrip(): BookingTrip {
   if (typeof window === "undefined") return { ...EMPTY_TRIP, counts: { ...EMPTY_TRIP.counts } }
   const stored = readJson(localStorage, TRIP_STORAGE_KEY)
@@ -138,9 +155,9 @@ export function loadTrip(): BookingTrip {
       : ""
   const base =
     stored && typeof stored === "object"
-      ? (stored as Partial<BookingTrip>)
+      ? (stored as Partial<BookingTrip> & { version?: number })
       : EMPTY_TRIP
-  return cleanTrip({ ...EMPTY_TRIP, ...base, home, counts: base.counts ?? EMPTY_TRIP.counts })
+  return cleanTrip({ ...EMPTY_TRIP, ...base, home, counts: storedCounts(base) })
 }
 
 export function saveTrip(trip: BookingTrip): void {
@@ -152,6 +169,7 @@ export function saveTrip(trip: BookingTrip): void {
     localStorage.setItem(
       TRIP_STORAGE_KEY,
       JSON.stringify({
+        version: TRIP_VERSION,
         mode: cleaned.mode,
         campus: cleaned.campus,
         counts: cleaned.counts,

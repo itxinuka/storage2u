@@ -1,8 +1,27 @@
 import { describe, expect, it } from "vitest"
 
-import { cleanTrip, tripBookHref, tripFromSearchParams } from "@/lib/booking-trip"
+import {
+  cleanTrip,
+  loadTrip,
+  storedCounts,
+  tripBookHref,
+  tripFromSearchParams,
+} from "@/lib/booking-trip"
 
 describe("booking trip", () => {
+  it("starts with one box", () => {
+    expect(loadTrip().counts).toEqual({ large_box: 1 })
+  })
+
+  it("replaces the old saved default of 4 boxes but keeps other saved counts", () => {
+    expect(storedCounts({ mode: "pickup", counts: { large_box: 4 } })).toEqual({ large_box: 1 })
+    expect(storedCounts({ mode: "pickup", counts: { large_box: 6 } })).toEqual({ large_box: 6 })
+    expect(storedCounts({ mode: "delivery", counts: { large_box: 4 } })).toEqual({ large_box: 4 })
+    expect(
+      storedCounts({ version: 2, mode: "pickup", counts: { large_box: 4 } })
+    ).toEqual({ large_box: 4 })
+  })
+
   it("drops a fully booked campus and keeps the home address out of the URL", () => {
     const trip = cleanTrip({
       mode: "delivery",

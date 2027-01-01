@@ -24,10 +24,7 @@ import {
   type BookingTrip,
 } from "@/lib/booking-trip"
 import type { CampusId } from "@/lib/campuses"
-import {
-  computeMoveInPartialTotal,
-  INCLUDED_BOXES,
-} from "@/lib/move-in-pricing"
+import { computeMoveInPartialTotal } from "@/lib/move-in-pricing"
 
 type BookingPlannerProps = {
   trip: BookingTrip
@@ -68,18 +65,6 @@ export function BookingPlanner({ trip, update }: BookingPlannerProps) {
   const switchMode = (mode: BookingTrip["mode"]) => {
     setError("")
     setOpen(false)
-    const onlyBoxes = Object.entries(trip.counts).every(
-      ([id, qty]) => id === "large_box" || !qty
-    )
-    const boxCount = trip.counts.large_box ?? 0
-    if (mode === "delivery" && trip.mode !== "delivery" && onlyBoxes && boxCount === 4) {
-      update({ mode, counts: { ...trip.counts, large_box: INCLUDED_BOXES } })
-      return
-    }
-    if (mode === "pickup" && trip.mode !== "pickup" && onlyBoxes && boxCount === INCLUDED_BOXES) {
-      update({ mode, counts: { ...trip.counts, large_box: 4 } })
-      return
-    }
     update({ mode })
   }
 

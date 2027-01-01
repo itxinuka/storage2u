@@ -240,9 +240,6 @@ export function MoveInWizard({ modeToggle }: MoveInWizardProps) {
           : prev.universityId
       const nextCampuses = getCampusesForUniversity(universityId)
       const hasTripCounts = Object.values(trip.counts).some((qty) => qty > 0)
-      const onlyStorageDefault =
-        (trip.counts.large_box ?? 0) === 4 &&
-        Object.entries(trip.counts).every(([id, qty]) => id === "large_box" || !qty)
       return {
         ...prev,
         universityId,
@@ -251,11 +248,7 @@ export function MoveInWizard({ modeToggle }: MoveInWizardProps) {
           : nextCampuses[0]?.id ?? "",
         street: prev.street || trip.home,
         moveInDate: trip.date ?? prev.moveInDate,
-        selection: hasTripCounts
-          ? onlyStorageDefault && trip.mode !== "delivery"
-            ? { [LARGE_BOX_CATALOG_ID]: INCLUDED_BOXES }
-            : trip.counts
-          : prev.selection,
+        selection: hasTripCounts ? trip.counts : prev.selection,
       }
     })
     if (params.get("add") === "items") {
